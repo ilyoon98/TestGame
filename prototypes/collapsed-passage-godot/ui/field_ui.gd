@@ -36,8 +36,8 @@ const BUTTON_TINTS := {"normal": Color.WHITE, "hover": Color(1.45, 1.25, 1.05),
 const CARD_ART_SIZE := Vector2i(392, 306)
 const ART_HEIGHT_PER_WIDTH := float(CARD_ART_SIZE.y) / CARD_ART_SIZE.x
 const ART_INSET := 7
-const COMPACT_ART_HEIGHT := 80
-const COMPACT_EFFECT_LINES := 3
+const COMPACT_ART_HEIGHT := 74
+const COMPACT_EFFECT_LINES := 2
 const DIAL_SIZE := 46
 const ART_HEADER_GAP := 4
 const ROLE_HANG := 14
@@ -177,7 +177,7 @@ static func card_columns(width: float, limit: int) -> int:
 
 
 # compact는 준비 화면처럼 카드를 여러 장 한눈에 보여야 할 때 쓴다. 그림을 낮추고 세로 비율을 강제하지 않는다.
-static func card_shell(card: Dictionary, data: Dictionary, compact := false) -> PanelContainer:
+static func card_shell(card: Dictionary, data: Dictionary, compact := false, equipped := false) -> PanelContainer:
 	var grade: String = card.get("rarity", "common")
 	var rarity: Array = RARITIES[grade]
 	var tile := PanelContainer.new()
@@ -186,9 +186,13 @@ static func card_shell(card: Dictionary, data: Dictionary, compact := false) -> 
 	if not compact:
 		tile.resized.connect(func():
 			tile.custom_minimum_size.y = maxf(CARD_SIZE.y, ceilf(tile.size.x * CARD_HEIGHT_PER_WIDTH)))
-	var border := _textured_box("frame-%s.png" % grade, 18, 10)
-	border.content_margin_top = 11
-	border.content_margin_bottom = 16
+	var border: StyleBox
+	if compact:
+		border = plate(Color("#211b20"), BRASS.darkened(0.25) if equipped else RIM, 7)
+	else:
+		border = _textured_box("frame-%s.png" % grade, 18, 10)
+		border.content_margin_top = 11
+		border.content_margin_bottom = 16
 	tile.add_theme_stylebox_override("panel", border)
 	var content := VBoxContainer.new()
 	content.name = "CardContent"
@@ -207,15 +211,16 @@ static func card_shell(card: Dictionary, data: Dictionary, compact := false) -> 
 	content.add_child(art)
 	art.resized.connect(func():
 		art.custom_minimum_size.y = clampf(roundf(art.size.x * ART_HEIGHT_PER_WIDTH), art_range.x, art_range.y))
-	_card_art_badges(art, card, data)
-	_card_art_foot(art, card)
+	if not compact:
+		_card_art_badges(art, card, data)
+		_card_art_foot(art, card)
 
 	var inset := MarginContainer.new()
 	inset.name = "Details"
 	inset.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	inset.add_theme_constant_override("margin_left", 8)
-	inset.add_theme_constant_override("margin_right", 8)
-	inset.add_theme_constant_override("margin_top", ROLE_HANG)
+	inset.add_theme_constant_override("margin_left", 4 if compact else 8)
+	inset.add_theme_constant_override("margin_right", 4 if compact else 8)
+	inset.add_theme_constant_override("margin_top", 2 if compact else ROLE_HANG)
 	content.add_child(inset)
 	var body := VBoxContainer.new()
 	body.name = "CardBody"
@@ -224,15 +229,58 @@ static func card_shell(card: Dictionary, data: Dictionary, compact := false) -> 
 	var title := RichTextLabel.new()
 	title.name = "CardTitle"
 	title.add_theme_font_override("normal_font", DISPLAY_FONT)
-	title.add_theme_font_size_override("normal_font_size", 17 if compact else 19)
-	title.add_theme_color_override("default_color", PAPER_INK)
+	title.add_theme_font_size_override("normal_font_size", 19)
+	title.add_theme_color_override("default_color", TEXT if compact else PAPER_INK)
+	if compact:
+		title.set_meta("align_left", true)
 	title.fit_content = true
 	title.scroll_active = false
 	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(title)
+	if compact:
+		_compact_card_details(body, card, data)
 	tile.tooltip_text = rarity[0]
 	tile.accessibility_description = rarity[0]
 	return tile
+
+
+static func _compact_card_details(body: VBoxContainer, card: Dictionary, data: Dictionary) -> void:
+	var role_key := card_symbol(card)
+	var role: Array = CARD_TYPES[role_key]
+	var metadata := HBoxContainer.new()
+	metadata.name = "CardMetadata"
+	metadata.add_theme_constant_override("separation", 4)
+	body.add_child(metadata)
+	var hint := mark(role_key, role[1], 14)
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	metadata.add_child(hint)
+	var category := label(role[0], 13, role[1])
+	category.name = "TechniqueCategory"
+	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	metadata.add_child(category)
+	var dial := PanelContainer.new()
+	dial.name = "CooldownDial"
+	dial.add_theme_stylebox_override("panel", plate(Color("#30252b"), RIM, 3))
+	var time := label("", 13, TEXT, true)
+	time.name = "Time"
+	dial.add_child(time)
+	metadata.add_child(dial)
+	var context := HBoxContainer.new()
+	context.add_theme_constant_override("separation", 4)
+	body.add_child(context)
+	var ranks := RankStrip.new()
+	ranks.name = "CardRanks"
+	ranks.setup(card.get("ranks", [0, 1, 2]), true)
+	context.add_child(ranks)
+	var owner := label(_owner_caption(card, data), 12, MUTED)
+	owner.name = "CardOwner"
+	owner.tooltip_text = owner.text
+	owner.accessibility_name = owner.text
+	owner.mouse_filter = Control.MOUSE_FILTER_PASS
+	owner.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	owner.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	owner.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	context.add_child(owner)
 
 
 static func _card_art_badges(art: Control, card: Dictionary, data: Dictionary) -> void:
@@ -309,14 +357,11 @@ static func _card_role_plate(symbol: String) -> PanelContainer:
 static func _card_owner(card: Dictionary, data: Dictionary, art: Control) -> PanelContainer:
 	var kind: String = card.get("character", "")
 	var weapon: String = card.get("weapon", "")
-	var owner := "공용"
+	var owner := _owner_caption(card, data)
 	var symbol := "seal"
 	if not kind.is_empty():
-		var member: Dictionary = data.nun if kind == "nun" else data.recruits[kind]
-		owner = member.name + " 전용"
 		symbol = OWNER_MARKS[kind]
 	elif not weapon.is_empty():
-		owner = str(data.codex.weapons.get(weapon, weapon)) + " 전용"
 		symbol = "bow" if weapon == "bow" else "seal"
 	var ink := Color("#f5deb0")
 	var band := _enamel_chip(Color("#ad916c"), 5)
@@ -344,14 +389,23 @@ static func _card_owner(card: Dictionary, data: Dictionary, art: Control) -> Pan
 	return band
 
 
+static func _owner_caption(card: Dictionary, data: Dictionary) -> String:
+	var kind: String = card.get("character", "")
+	if not kind.is_empty():
+		var member: Dictionary = data.nun if kind == "nun" else data.recruits[kind]
+		return member.name + " 전용"
+	var weapon: String = card.get("weapon", "")
+	return str(data.codex.weapons.get(weapon, weapon)) + " 전용" if not weapon.is_empty() else "공용"
+
+
 static func set_card_values(tile: PanelContainer, title_text: String, level: int, cooldown: int,
 		time_improved: bool) -> void:
 	var title := tile.find_child("CardTitle", true, false) as RichTextLabel
 	title.clear()
-	title.push_paragraph(HORIZONTAL_ALIGNMENT_CENTER)
+	title.push_paragraph(HORIZONTAL_ALIGNMENT_LEFT if title.has_meta("align_left") else HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_text(title_text)
 	if level > 1:
-		title.push_color(UPGRADE_TITLE_INK)
+		title.push_color(UPGRADE_INK if title.has_meta("align_left") else UPGRADE_TITLE_INK)
 		title.add_text("\u00a0+" if level == 2 else "\u00a0+%d" % (level - 1))
 		title.pop()
 	title.pop()
@@ -394,7 +448,7 @@ static func _enamel_chip(ink: Color, padding: int, round_chip := false) -> Panel
 	return chip
 
 
-static func card_effect_text(value: String) -> RichTextLabel:
+static func card_effect_text(value: String, compact := false) -> RichTextLabel:
 	value = display_copy(value)
 	var rich := RichTextLabel.new()
 	rich.name = "CardEffect"
@@ -402,21 +456,25 @@ static func card_effect_text(value: String) -> RichTextLabel:
 	rich.scroll_active = false
 	rich.mouse_filter = Control.MOUSE_FILTER_PASS
 	rich.add_theme_font_override("bold_font", DISPLAY_FONT)
-	rich.add_theme_font_size_override("normal_font_size", 15)
-	rich.add_theme_font_size_override("bold_font_size", 15)
-	rich.add_theme_color_override("default_color", PAPER_INK)
+	var point_size := 14 if compact else 15
+	rich.add_theme_font_size_override("normal_font_size", point_size)
+	rich.add_theme_font_size_override("bold_font_size", point_size)
+	rich.add_theme_color_override("default_color", TEXT if compact else PAPER_INK)
 	var hints := PackedStringArray()
 	var cursor := 0
 	for term in _term_matcher.search_all(value):
 		var keyword := term.get_string()
 		var definition: Array = CARD_TERMS[keyword]
 		rich.add_text(value.substr(cursor, term.get_start() - cursor))
-		rich.add_image(load(CARD_UI + "term-" + definition[0] + ".png"), 14, 14)
-		rich.add_text(" ")
+		if not compact:
+			rich.add_image(load(CARD_UI + "term-" + definition[0] + ".png"), 14, 14)
+			rich.add_text(" ")
 		rich.push_bold()
-		rich.push_underline()
+		if not compact:
+			rich.push_underline()
 		rich.add_text(keyword)
-		rich.pop()
+		if not compact:
+			rich.pop()
 		rich.pop()
 		cursor = term.get_end()
 		var hint := "%s  %s" % [keyword, definition[1]]
@@ -432,7 +490,7 @@ static func clamp_effect_lines(rich: RichTextLabel, lines: int) -> void:
 	var full := rich.get_parsed_text()
 	rich.fit_content = false
 	rich.clip_contents = true
-	rich.custom_minimum_size.y = lines * BODY_FONT.get_height(15)
+	rich.custom_minimum_size.y = lines * BODY_FONT.get_height(rich.get_theme_font_size("normal_font_size"))
 	rich.tooltip_text = full if rich.tooltip_text.is_empty() else full + "
 
 " + rich.tooltip_text
@@ -447,7 +505,16 @@ static func _textured_box(asset: String, inset: int, padding: int) -> StyleBoxTe
 	return box
 
 
-static func style_card_action(button: Button, selected: bool) -> void:
+static func style_card_action(button: Button, selected: bool, compact := false) -> void:
+	if compact:
+		var background := Color("#3c2b21") if selected else Color("#2a2329")
+		var edge := BRASS.darkened(0.28) if selected else RIM
+		button.custom_minimum_size.y = 35
+		button.add_theme_stylebox_override("normal", plate(background, edge, 5))
+		button.add_theme_stylebox_override("hover", plate(background.lightened(0.12), edge, 5))
+		button.add_theme_stylebox_override("pressed", plate(background.darkened(0.18), edge, 5))
+		button.add_theme_stylebox_override("disabled", plate(IRON.darkened(0.16), RIM.darkened(0.25), 5))
+		return
 	var tints := {"normal": Color("#ffe7bc") if selected else Color.WHITE,
 		"hover": Color("#ffd092"), "pressed": Color("#b28362"),
 		"disabled": Color("#b5a8a5")}

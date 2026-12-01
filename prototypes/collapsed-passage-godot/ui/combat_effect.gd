@@ -1,7 +1,10 @@
 extends Control
 
-const DAMAGE := Color("#ffaf83")
+const FieldUI := preload("res://ui/field_ui.gd")
+const DAMAGE := Color("#fff1de")
 const CRITICAL := Color("#ffd36e")
+const INJURY := Color("#ffb36b")
+const LOSS := Color("#ff7167")
 const GUARD := Color("#aeeaff")
 const HEAL := Color("#a6f4c6")
 const LIGHT := Color("#fff3ca")
@@ -174,15 +177,13 @@ func _draw_impact() -> void:
 	var added: int = _event.get("added", 0)
 	var recovered: int = _event.get("recovered", 0)
 	var gate: bool = _event.get("gateBlock", false)
-	var critical: bool = _event.get("critical", 0) > 0
-	var force: bool = _event.get("defeated", false) or critical
 	var fade := 1.0 - smoothstep(0.6, 1.0, _progress)
 	var flash := (1.0 - _progress) * fade
 	for target: Vector2 in _targets:
 		var text_position := target + Vector2(0, -14.0 * _progress)
 		if dealt > 0:
-			_badge(text_position, "−%d" % dealt, CRITICAL if critical else DAMAGE, 25 if force else 21, fade)
-			text_position.y += 30.0
+			_draw_damage(target, dealt, fade)
+			text_position.y += 22.0
 		if gate:
 			_draw_burst(target, LIGHT, flash, 0.75)
 			_badge(text_position, "철문", LIGHT, 16, fade)
@@ -199,6 +200,40 @@ func _draw_impact() -> void:
 		if recovered > 0:
 			_draw_burst(target, HEAL, flash, 0.8)
 			_badge(text_position, "+%d" % recovered, HEAL, 18, fade)
+
+
+func _draw_damage(target: Vector2, dealt: int, opacity: float) -> void:
+	var color := DAMAGE
+	var base_size := 28
+	var pop_strength := 0.14
+	var wound := String(_event.get("injury", ""))
+	if wound == "lost":
+		color = LOSS
+		base_size = 42
+		pop_strength = 0.30
+	elif wound == "injured":
+		color = INJURY
+		base_size = 34
+		pop_strength = 0.21
+	elif _event.get("critical", 0) > 0:
+		color = CRITICAL
+		base_size = 38
+		pop_strength = 0.28
+	elif _event.get("defeated", false):
+		base_size = 34
+	var elapsed := _progress * _duration
+	var bump := smoothstep(0.0, 0.055, elapsed) * (1.0 - smoothstep(0.055, 0.19, elapsed))
+	var font := FieldUI.DISPLAY_FONT
+	var font_size := roundi(base_size * (1.0 + pop_strength * bump))
+	var text := "−%d" % dealt
+	var text_size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
+	var x := target.x + 32.0 if _facing > 0.0 else target.x - text_size.x - 32.0
+	var y := target.y - 18.0 - 33.0 * ease(_progress, 0.55)
+	var point := Vector2(clampf(x, 9.0, maxf(9.0, size.x - text_size.x - 9.0)),
+		clampf(y, text_size.y + 5.0, maxf(text_size.y + 5.0, size.y - 7.0)))
+	draw_string_outline(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 6,
+		Color(Color("#160e12"), opacity))
+	draw_string(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color(color, opacity))
 
 
 func _draw_burst(point: Vector2, color: Color, flash: float, scale_factor: float) -> void:

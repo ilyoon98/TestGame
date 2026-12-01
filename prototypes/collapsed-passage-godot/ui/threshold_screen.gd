@@ -15,6 +15,7 @@ const ConvergeTrack := preload("res://ui/converge_track.gd")
 const CaptureScene := preload("res://ui/capture_scene.gd")
 const ActorPortrait := preload("res://ui/actor_portrait.gd")
 const LocationScene := preload("res://ui/location_scene.gd")
+const ArenaLanterns := preload("res://ui/arena_lanterns.gd")
 const PixelEffect := preload("res://ui/pixel_effect.gd")
 const FieldUI := preload("res://ui/field_ui.gd")
 const VitalityMeter := preload("res://ui/vitality_meter.gd")
@@ -1029,12 +1030,21 @@ func _resolve_contact() -> void:
 	var event := _active_event
 	if event.from == "enemy" and is_instance_valid(_converge):
 		_converge.show_cast_result()
+	var target: String = event.targets[0] if not event.targets.is_empty() else ""
+	var defender: Control = _fighters[event.side].sprite
+	var before: String = defender.condition_at(target)
 	_refresh_combat({} if _feedback.is_empty() else _contact_state)
 	_show_event(event)
 	var points: Array[Vector2] = []
 	for part: String in event.targets:
 		points.append(_combat_anchor(event.side, "chest" if event.get("gateBlock", false) else part))
-	_effect.impact(event, points, -1.0 if event.side == "enemy" else 1.0, maxf(0.02, _hold))
+	var result := event
+	if event.get("dealt", 0) > 0:
+		var after: String = defender.condition_at(target)
+		if after != before and after in ["injured", "lost"]:
+			result = event.duplicate()
+			result["injury"] = after
+	_effect.impact(result, points, -1.0 if event.side == "enemy" else 1.0, maxf(0.02, _hold))
 	_audio.play_result(event)
 	if _pending_screen and _feedback.is_empty():
 		for view: Dictionary in _fighters.values():
@@ -1824,11 +1834,16 @@ func _fit_board() -> void:
 func _arena(height: int, image_path: String) -> Control:
 	var board := Control.new()
 	board.custom_minimum_size.y = height
-	_overlay(board, _texture(image_path, 0, true), 0)
+	var backdrop := _texture(image_path, 0, true)
+	_overlay(board, backdrop, 0)
 	var shade := ColorRect.new()
 	shade.color = Color("#100e1245")
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay(board, shade, 0)
+	if ArenaLanterns.supports(image_path):
+		var lanterns := ArenaLanterns.new()
+		lanterns.setup(image_path, backdrop.texture.get_size())
+		_overlay(board, lanterns, 0)
 	var surround := Panel.new()
 	surround.name = "ArenaFrame"
 	var rim := FieldUI.framed("frame.png", 0)
@@ -1853,7 +1868,8 @@ func _card_button(parent: Container, card: Dictionary, action: Callable, number:
 	var stack := _column(5)
 	stack.size_flags_horizontal = Control.SIZE_FILL if reward_from >= 0 else Control.SIZE_EXPAND_FILL
 	parent.add_child(stack)
-	var panel := FieldUI.card_shell(card, run.data, reward_from < 0)
+	var compact := reward_from < 0
+	var panel := FieldUI.card_shell(card, run.data, compact, active)
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if reward_from >= 0:
 		panel.custom_minimum_size.x = REWARD_CARD_WIDTH
@@ -1867,7 +1883,7 @@ func _card_button(parent: Container, card: Dictionary, action: Callable, number:
 		_upgrade_cards[card.id] = panel
 	var column := panel.get_node("CardContent") as VBoxContainer
 	var body := column.get_node("Details/CardBody") as VBoxContainer
-	var description := FieldUI.card_effect_text(card.description)
+	var description := FieldUI.card_effect_text(card.description, compact)
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if reward_from < 0:
 		FieldUI.clamp_effect_lines(description, FieldUI.COMPACT_EFFECT_LINES)
@@ -1875,15 +1891,18 @@ func _card_button(parent: Container, card: Dictionary, action: Callable, number:
 	var action_text := "획득" if reward_from == 0 else "강화" if reward_from > 0 else "해제" if active else "장착"
 	var button := _button(action_text, action, active)
 	button.disabled = disabled
-	FieldUI.style_card_action(button, active)
+	FieldUI.style_card_action(button, active, compact)
 	button.accessibility_name = "%s %s" % [card.name, action_text]
 	button.tooltip_text = description.tooltip_text
 	button.accessibility_description = description.tooltip_text
 	column.add_child(button)
 	if number <= 9:
 		_hotkeys[KEY_0 + number] = button
-		var keycap := FieldUI.card_shortcut(number)
-		if disabled:
-			keycap.modulate.a = 0.5
-		stack.add_child(keycap)
+		if compact:
+			FieldUI.add_key_hint(button, str(number))
+		else:
+			var keycap := FieldUI.card_shortcut(number)
+			if disabled:
+				keycap.modulate.a = 0.5
+			stack.add_child(keycap)
 	return button

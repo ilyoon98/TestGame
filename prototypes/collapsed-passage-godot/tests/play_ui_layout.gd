@@ -2,6 +2,7 @@ extends SceneTree
 
 const Startup := preload("res://ui/startup.tscn")
 const FieldUI := preload("res://ui/field_ui.gd")
+const ActorPortrait := preload("res://ui/actor_portrait.gd")
 var _failed := false
 
 
@@ -16,6 +17,7 @@ func _check() -> void:
 		"Imported card descriptions keep their terms without middle dots")
 	effect.free()
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/threshold.json"))
+	_check_defeat_bounds(data)
 	var placements := {"bowBlock": [false, false, true], "incenseSmoke": [false, true, false],
 		"executionArrow": [true, false, false], "openGap": [false, true, true],
 		"battleKnot": [true, true, false], "strike": [true, true, true]}
@@ -40,6 +42,11 @@ func _check() -> void:
 		viewport.add_child(title)
 		await process_frame
 		await process_frame
+		var lantern := title.find_child("TitleLantern", true, false)
+		var flame := lantern.find_child("LanternFlame", true, false) as AnimatedSprite2D
+		_expect(flame != null and flame.is_playing() and flame.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
+			"The 2D title plays a crisp flame at %s" % dimensions)
+		_expect(lantern.find_children("*", "Node3D", true, false).is_empty(), "Title needs no 3D objects")
 		for id in ["OpenRun", "OpenCodex", "OpenSettings"]:
 			_check_button(title.find_child(id, true, false), dimensions.x, id)
 		var corner := title.find_child("OpenQA", true, false) as Control
@@ -65,28 +72,17 @@ func _check() -> void:
 			_expect(tile.size.x >= FieldUI.CARD_SIZE.x and tile.size.y >= FieldUI.CARD_SIZE.y,
 				"Card under its minimum at %s" % dimensions)
 			_expect(tile.get_global_rect().end.x <= dimensions.x, "Card cut off at %s" % dimensions)
-			_expect(tile.size.y >= ceilf(tile.size.x * FieldUI.CARD_HEIGHT_PER_WIDTH), "Card lost its portrait proportions")
 			var art := card.get_node("CardArt") as Control
-			var icon := art.get_node("TechniqueCategory") as Control
-			var timer := art.find_child("CooldownDial", true, false) as Control
-			var owner := art.find_child("CardOwner", true, false) as Control
-			var ranks := art.find_child("CardRanks", true, false) as Control
-			var art_bounds := art.get_global_rect()
-			var plaque := icon.get_global_rect()
-			var rank_bounds := ranks.get_global_rect()
-			_expect(plaque.position.y < art_bounds.end.y and plaque.end.y > art_bounds.end.y and
-				absf(plaque.get_center().x - art_bounds.get_center().x) <= 1.0,
-				"Role plaque must straddle the center of the lower artwork edge")
-			_expect(art_bounds.encloses(rank_bounds) and rank_bounds.end.y <= plaque.position.y and
-				rank_bounds.get_center().x > art_bounds.get_center().x,
-				"Rank slots must sit inside the right of the artwork and clear the plaque")
-			_expect(art_bounds.encloses(timer.get_global_rect()) and
-				timer.get_global_rect().get_center().x < art_bounds.get_center().x,
-				"Cooldown must fit in the upper-left artwork corner")
-			_expect(art_bounds.encloses(owner.get_global_rect()) and
-				owner.get_global_rect().position.x >= timer.get_global_rect().end.x and
-				is_equal_approx(owner.get_global_rect().end.x, art_bounds.end.x - FieldUI.ART_INSET),
-				"The owner emblem must fit in the upper-right artwork corner")
+			var body := card.get_node("Details/CardBody") as Control
+			var metadata := body.get_node("CardMetadata") as Control
+			var timer := metadata.get_node("CooldownDial") as Control
+			var owner := body.find_child("CardOwner", true, false) as Control
+			var ranks := body.find_child("CardRanks", true, false) as Control
+			_expect(art.get_global_rect().end.y <= body.get_global_rect().position.y and art.get_child_count() == 0,
+				"The compact card keeps its artwork clear")
+			_expect(metadata.get_global_rect().encloses(timer.get_global_rect()) and
+				owner.get_global_rect().position.x >= ranks.get_global_rect().end.x and
+				tile.get_global_rect().encloses(owner.get_global_rect()), "Card metadata fits below the art")
 
 		game.find_child("OpenMinimap", true, false).pressed.emit()
 		await process_frame
@@ -101,6 +97,24 @@ func _check() -> void:
 	if not _failed:
 		print("UI minimums, formation indicators, card wrapping and room labels passed")
 	quit(1 if _failed else 0)
+
+
+func _check_defeat_bounds(data: Dictionary) -> void:
+	var portrait := ActorPortrait.new()
+	portrait.size = Vector2(248, 183)
+	portrait.setup(data.visuals.guard, data.wounds)
+	var standing := portrait._visible_bounds(portrait._sprite)
+	var idle_frame := portrait._sprite_rect()
+	var idle_scale := idle_frame.size.x / portrait._sprite.get_width()
+	portrait.show_pose("defeat")
+	var fallen := portrait._visible_bounds(portrait._sprite)
+	var fallen_frame := portrait._sprite_rect()
+	var fallen_scale := fallen_frame.size.x / portrait._sprite.get_width()
+	_expect(fallen.size.x * fallen_scale <= standing.size.y * idle_scale * 1.16,
+		"Defeated guard stays proportional to their standing sprite")
+	_expect(is_equal_approx(idle_frame.position.y + standing.end.y * idle_scale,
+		fallen_frame.position.y + fallen.end.y * fallen_scale), "Defeated guard stays on the floor line")
+	portrait.free()
 
 
 func _check_narrow_owner(card: Dictionary, data: Dictionary) -> void:

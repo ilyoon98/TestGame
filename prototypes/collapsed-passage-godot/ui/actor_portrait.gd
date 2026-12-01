@@ -10,6 +10,7 @@ var _wound_art: Dictionary
 var _conditions: Dictionary = {}
 var _shown_anchors: Dictionary
 var _textures: Dictionary = {}
+var _opaque_bounds: Dictionary = {}
 var _sprite: Texture2D
 var _flash_material: ShaderMaterial
 var _flash_left := 0.0
@@ -29,6 +30,10 @@ func set_conditions(conditions: Dictionary) -> void:
 		return
 	_conditions = conditions
 	_update_frame()
+
+
+func condition_at(part: String) -> String:
+	return _conditions.get(part, "healthy")
 
 
 func show_pose(value: String) -> void:
@@ -92,9 +97,36 @@ func _update_frame() -> void:
 
 
 func _sprite_rect() -> Rect2:
-	var raw := _sprite.get_size()
+	var frame := _fit_texture(_sprite)
+	if pose != "defeat":
+		return frame
+	var fallen := _visible_bounds(_sprite)
+	var standing := _texture(_actor_visual.idle)
+	var standing_bounds := _visible_bounds(standing)
+	if not fallen.has_area() or not standing_bounds.has_area():
+		return frame
+	var standing_frame := _fit_texture(standing)
+	var standing_scale := standing_frame.size.x / standing.get_width()
+	var standing_height := standing_bounds.size.y * standing_scale
+	var limit := minf(size.x * 0.76, standing_height * 1.15)
+	var scale_factor := minf(frame.size.x / _sprite.get_width(), limit / fallen.size.x)
+	var planted := standing_frame.position + Vector2(standing_bounds.get_center().x, standing_bounds.end.y) * standing_scale
+	var pivot := Vector2(fallen.get_center().x, fallen.end.y)
+	return Rect2(planted - pivot * scale_factor, _sprite.get_size() * scale_factor)
+
+
+func _fit_texture(texture: Texture2D) -> Rect2:
+	var raw := texture.get_size()
 	var drawn := raw * minf(size.x / raw.x, size.y / raw.y)
 	return Rect2((size - drawn) / 2.0, drawn)
+
+
+func _visible_bounds(texture: Texture2D) -> Rect2:
+	var path := texture.resource_path
+	if not _opaque_bounds.has(path):
+		var image := texture.get_image()
+		_opaque_bounds[path] = Rect2(image.get_used_rect()) if image != null else Rect2()
+	return _opaque_bounds[path]
 
 
 func _texture(path: String) -> Texture2D:
