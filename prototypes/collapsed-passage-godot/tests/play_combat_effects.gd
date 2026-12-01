@@ -46,6 +46,9 @@ func _check() -> void:
 		_expect(game._fighters.enemy.hp.value == max_hp, "HP should wait for contact")
 		var contact_delay: float = game._contact_left
 		_expect(game._effect._impact_sprites.is_empty(), "Damage sprite waits for contact")
+		var enemy_portrait: Control = game._fighters.enemy.sprite
+		var player_portrait: Control = game._fighters.player.sprite
+		_expect(enemy_portrait.material == null, "The target does not flash during windup")
 
 		game._pause.pressed.emit()
 		game._process(0.5)
@@ -62,14 +65,26 @@ func _check() -> void:
 		_expect(game._fighters.enemy.hp.value == max_hp - 2, "Contact updates HP")
 		_expect(game._fighters.enemy.hp.trail == max_hp, "Contact leaves the lost portion visible")
 		var hit_sprite := _expect_impact_sprite(game, "hit-spark.png", 1.0)
+		var enemy_flash := enemy_portrait.material as ShaderMaterial
+		_expect(enemy_flash != null and player_portrait.material == null, "Only the hit enemy flashes")
 		game._pause.pressed.emit()
 		game._process(1.5)
 		_expect(game._fighters.enemy.hp.trail == max_hp, "White trail freezes while combat is paused")
 		_expect(hit_sprite != null and hit_sprite.frame == 0, "Damage sprite freezes while combat is paused")
+		_expect(enemy_flash != null and is_zero_approx(enemy_flash.get_shader_parameter(&"elapsed")),
+			"The white flash freezes while combat is paused")
 		game._pause.pressed.emit()
 		if args.size() == 1 and size.x == 1100:
 			await RenderingServer.frame_post_draw
 			_capture(viewport, args[0], "godot-combat-hit.png")
+		game._process(0.10)
+		_expect(enemy_portrait.material == enemy_flash and enemy_flash != null and enemy_flash.get_shader_parameter(&"elapsed") > 0.058,
+			"The enemy flash advances to the red phase after resuming")
+		if args.size() == 1 and size.x == 1100:
+			await RenderingServer.frame_post_draw
+			_capture(viewport, args[0], "godot-enemy-hit-red.png")
+		game._process(0.28)
+		_expect(enemy_portrait.material == null, "The enemy returns to its original colors")
 
 		_press(game, "ToggleCombatAudio")
 		_expect(not startup.sound_enabled and game._audio.get_child_count() == 0, "Muting stops active cues")
@@ -90,6 +105,8 @@ func _check() -> void:
 			"Partial guard displays both blocked and received damage")
 		var received_atlas := "crit-hit.png" if game._effect._event.get("critical", 0) > 0 else "hit-spark.png"
 		_expect_impact_sprite(game, received_atlas, -1.0)
+		_expect(player_portrait.material is ShaderMaterial and enemy_portrait.material == null,
+			"Only the damaged ally flashes after a partial block")
 		_expect(_has_cue(game, "block-hit"), "Partial block has both metal clang and hit thud")
 		if args.size() == 1 and size.x == 1100:
 			await RenderingServer.frame_post_draw
@@ -102,6 +119,7 @@ func _check() -> void:
 			"Defeat waits for the finishing blow at 4× speed")
 		game._process(0.03)
 		_expect(game._fighters.enemy.pose == "defeat" and game._hold >= 0.9, "Finishing blow holds the defeat pose")
+		_expect(enemy_portrait.material is ShaderMaterial, "The enemy flashes on a finishing blow at 4× speed")
 		_advance_until(game, func(): return game.run.phase == "recruit" and game._hold == 0.0)
 		_press(game, "DeclineRecruit")
 		_press(game, "SkipReward")
@@ -164,6 +182,7 @@ func _check_training(game: Control) -> void:
 	_expect(game._effect._event.get("dealt") == 0 and game._fighters.player.pose == "guard" and _cues == ["block"],
 		"A full block uses the guard pose and metal cue without a damage cue")
 	_expect(game._effect._impact_sprites.is_empty(), "A full block has no damage sprite")
+	_expect(game._fighters.player.sprite.material == null, "A full block does not flash the defender")
 	game.run.player.body.chest.hp = 3
 	game.run.player.hp -= 4
 	_advance_until(game, func(): return game._effect._mode == "healing")
@@ -194,6 +213,7 @@ func _check_critical_impact(game: Control, viewport: SubViewport, directory: Str
 			slot.readyAt = 999999
 	_advance_until(game, func(): return game._projectile == "arrow" and game._effect._mode == "arrow")
 	_expect(game._effect._impact_sprites.is_empty(), "An arrow has no damage sprite while in flight")
+	_expect(game._fighters.enemy.sprite.material == null, "The target does not flash while the arrow is in flight")
 	game._process(game._contact_left + 0.001)
 	_expect(game._effect._event.get("critical", 0) > 0, "Healthy archer's shot deals critical bonus damage")
 	var spark := _expect_impact_sprite(game, "crit-hit.png", 1.0)

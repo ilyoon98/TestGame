@@ -887,6 +887,7 @@ func _process(delta: float) -> void:
 		return
 	for view: Dictionary in _fighters.values():
 		view.hp.advance(delta)
+		view.sprite.advance_hit_flash(delta)
 	if _hold > 0:
 		_advance_feedback(delta)
 		return
@@ -1055,6 +1056,7 @@ func _show_event(event: Dictionary) -> void:
 			if event.dealt > 0:
 				_fighters[event.side].defeated = event.defeated
 				_pose(event.side, "defeat" if event.defeated else "hit")
+				_fighters[event.side].sprite.play_hit_flash(_hold)
 			elif event.blocked > 0 and not event.get("gateBlock", false):
 				_pose(event.side, "guard")
 			if event.from == "enemy" and _last_gate == "staggered":
@@ -1093,6 +1095,7 @@ func _pose(side: String, pose_name: String) -> void:
 
 func _restore_poses() -> void:
 	for side: String in _fighters:
+		_fighters[side].sprite.clear_hit_flash()
 		if _fighters[side].defeated:
 			_pose(side, "defeat")
 		elif run.get(side).kind == "bellboy" and _last_gate in ["bell", "staggered"]:

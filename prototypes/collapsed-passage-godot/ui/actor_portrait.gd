@@ -1,5 +1,8 @@
 extends Control
 
+const HIT_FLASH := preload("res://art/fx/hit_flash.gdshader")
+const HIT_FLASH_SECONDS := 0.36
+
 var pose := "idle"
 var sprite_path := ""
 var _actor_visual: Dictionary
@@ -8,6 +11,9 @@ var _conditions: Dictionary = {}
 var _shown_anchors: Dictionary
 var _textures: Dictionary = {}
 var _sprite: Texture2D
+var _flash_material: ShaderMaterial
+var _flash_left := 0.0
+var _flash_duration := 0.0
 
 
 func setup(visual: Dictionary, wounds: Dictionary) -> void:
@@ -29,6 +35,33 @@ func show_pose(value: String) -> void:
 	if value == "idle" or _actor_visual.poses.has(value):
 		pose = value
 		_update_frame()
+
+
+func play_hit_flash(available_time: float) -> void:
+	if _flash_material == null:
+		_flash_material = ShaderMaterial.new()
+		_flash_material.shader = HIT_FLASH
+	_flash_duration = clampf(available_time, 0.02, HIT_FLASH_SECONDS)
+	_flash_left = _flash_duration
+	_flash_material.set_shader_parameter(&"elapsed", 0.0)
+	material = _flash_material
+
+
+func advance_hit_flash(delta: float) -> void:
+	if _flash_left <= 0.0:
+		return
+	_flash_left -= delta
+	if _flash_left <= 0.0:
+		clear_hit_flash()
+		return
+	var elapsed := HIT_FLASH_SECONDS * (1.0 - _flash_left / _flash_duration)
+	_flash_material.set_shader_parameter(&"elapsed", elapsed)
+
+
+func clear_hit_flash() -> void:
+	if _flash_material != null and material == _flash_material:
+		material = null
+	_flash_left = 0.0
 
 
 func anchor_at(part: String) -> Vector2:
