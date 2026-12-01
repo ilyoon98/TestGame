@@ -1,10 +1,21 @@
 extends Control
 
 const DAMAGE := Color("#ffaf83")
+const CRITICAL := Color("#ffd36e")
 const GUARD := Color("#aeeaff")
 const HEAL := Color("#a6f4c6")
 const LIGHT := Color("#fff3ca")
 const SEAL := Color("#dda4fa")
+
+# pixelfx impacts/hit-spark와 impacts/crit-hit. 기준점은 각 프레임의 충돌 중심이다.
+const HIT_SPARK := {
+	"texture": preload("res://art/fx/hit-spark.png"), "grid": Vector2i(4, 4),
+	"frames": 16, "pivot": Vector2(44, 44), "seconds": 0.30, "freeze": 0.0,
+}
+const CRITICAL_SPARK := {
+	"texture": preload("res://art/fx/crit-hit.png"), "grid": Vector2i(5, 6),
+	"frames": 28, "pivot": Vector2(84, 80), "seconds": 0.55, "freeze": 0.06,
+}
 
 var _mode := ""
 var _progress := 0.0
@@ -16,6 +27,8 @@ var _event: Dictionary = {}
 var _facing := 1.0
 var _emote: Texture2D
 var _emote_position := Vector2.ZERO
+var _impact_clip: Dictionary = {}
+var _impact_sprites: Array[Sprite2D] = []
 
 
 func windup(origin: Vector2, facing: float, duration: float) -> void:
@@ -35,9 +48,14 @@ func impact(event: Dictionary, targets: Array[Vector2], facing: float, duration:
 	_targets = targets
 	_facing = facing
 	_begin("impact", duration)
+	if event.get("dealt", 0) > 0:
+		_impact_clip = CRITICAL_SPARK if event.get("critical", 0) > 0 else HIT_SPARK
+		for target in _targets:
+			_add_impact_sprite(target)
 
 
 func clear() -> void:
+	_clear_impact_sprites()
 	_mode = ""
 	_event = {}
 	_targets.clear()
@@ -46,6 +64,7 @@ func clear() -> void:
 
 
 func _begin(mode: String, duration: float) -> void:
+	_clear_impact_sprites()
 	_mode = mode
 	_progress = 0.0
 	_duration = duration
@@ -55,7 +74,43 @@ func _begin(mode: String, duration: float) -> void:
 func advance(delta: float) -> void:
 	if not _mode.is_empty():
 		_progress = minf(1.0, _progress + delta / _duration)
+		if not _impact_sprites.is_empty():
+			_advance_impact_sprites()
 		queue_redraw()
+
+
+func _add_impact_sprite(target: Vector2) -> void:
+	var sprite := Sprite2D.new()
+	sprite.texture = _impact_clip.texture
+	sprite.hframes = _impact_clip.grid.x
+	sprite.vframes = _impact_clip.grid.y
+	sprite.centered = false
+	sprite.offset = -_impact_clip.pivot
+	sprite.position = target.round()
+	# 수치는 공격자를 향해 놓이고, 파편은 그 반대 방향으로 튄다.
+	sprite.scale = Vector2(-_facing, 1.0)
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.show_behind_parent = true
+	add_child(sprite)
+	_impact_sprites.append(sprite)
+
+
+func _advance_impact_sprites() -> void:
+	var duration := minf(_duration, _impact_clip.seconds)
+	var freeze := minf(_impact_clip.freeze, duration * 0.25)
+	var elapsed := _progress * _duration
+	var phase := clampf((elapsed - freeze) / (duration - freeze), 0.0, 1.0)
+	var frame := floori(phase * (_impact_clip.frames - 1))
+	for sprite in _impact_sprites:
+		sprite.frame = frame
+
+
+func _clear_impact_sprites() -> void:
+	for sprite in _impact_sprites:
+		remove_child(sprite)
+		sprite.queue_free()
+	_impact_sprites.clear()
+	_impact_clip = {}
 
 
 func _draw() -> void:
@@ -119,14 +174,14 @@ func _draw_impact() -> void:
 	var added: int = _event.get("added", 0)
 	var recovered: int = _event.get("recovered", 0)
 	var gate: bool = _event.get("gateBlock", false)
-	var force: bool = _event.get("defeated", false) or _event.get("critical", 0) > 0
+	var critical: bool = _event.get("critical", 0) > 0
+	var force: bool = _event.get("defeated", false) or critical
 	var fade := 1.0 - smoothstep(0.6, 1.0, _progress)
 	var flash := (1.0 - _progress) * fade
 	for target: Vector2 in _targets:
 		var text_position := target + Vector2(0, -14.0 * _progress)
 		if dealt > 0:
-			_draw_burst(target, DAMAGE, flash, 1.4 if force else 1.0)
-			_badge(text_position, "−%d" % dealt, DAMAGE, 25 if force else 21, fade)
+			_badge(text_position, "−%d" % dealt, CRITICAL if critical else DAMAGE, 25 if force else 21, fade)
 			text_position.y += 30.0
 		if gate:
 			_draw_burst(target, LIGHT, flash, 0.75)

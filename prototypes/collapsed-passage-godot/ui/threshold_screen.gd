@@ -15,6 +15,7 @@ const ConvergeTrack := preload("res://ui/converge_track.gd")
 const CaptureScene := preload("res://ui/capture_scene.gd")
 const ActorPortrait := preload("res://ui/actor_portrait.gd")
 const LocationScene := preload("res://ui/location_scene.gd")
+const PixelEffect := preload("res://ui/pixel_effect.gd")
 const FieldUI := preload("res://ui/field_ui.gd")
 const VitalityMeter := preload("res://ui/vitality_meter.gd")
 const AMBER := FieldUI.BRASS
@@ -85,11 +86,13 @@ var _upgrade_compare: Button
 var _show_before_upgrade := false
 var _journal_open := false
 var _journal_body: RichTextLabel
+var _shown_coins := 0
 
 
 func _ready() -> void:
 	if run == null:
 		run = Run.new()
+	_shown_coins = run.coins
 	theme = FieldUI.make_theme()
 	_audio = CombatAudio.new()
 	_audio.name = "CombatAudio"
@@ -134,7 +137,9 @@ func _show(focus_key := "") -> void:
 	_upgrade_compare = null
 	_show_before_upgrade = false
 	_scroll.scroll_vertical = 0
-	_build_header()
+	var coin_gain: int = run.coins - _shown_coins
+	_shown_coins = run.coins
+	_build_header(coin_gain)
 	if run.training:
 		_build_training_toolbar()
 	if _qa_open:
@@ -151,7 +156,7 @@ func _show(focus_key := "") -> void:
 	_refresh_status()
 
 
-func _build_header() -> void:
+func _build_header(coin_gain: int) -> void:
 	var line := _row(12)
 	_page.add_child(line)
 	var seal := FieldUI.mark("seal", AMBER, 30)
@@ -209,6 +214,8 @@ func _build_header() -> void:
 	_status = _label("", 16, ALLY)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(_status)
+	if coin_gain > 0:
+		body.add_child(_coin_gain_badge(coin_gain))
 	if not run.training:
 		_pursuit_track = PursuitTrack.new()
 		_pursuit_track.name = "PursuitTrack"
@@ -221,6 +228,31 @@ func _build_header() -> void:
 		_bind_hotkey(_pause, KEY_SPACE)
 		_bind_hotkey(_speed, KEY_X)
 		_pause.grab_focus()
+
+
+func _coin_gain_badge(amount: int) -> Control:
+	var badge := _panel(FieldUI.BLACK, AMBER.darkened(0.48), 4)
+	badge.name = "CoinGain"
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.clip_contents = true
+	badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var row := _row(3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(row)
+	var icon := Control.new()
+	icon.custom_minimum_size = Vector2(30, 24)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var coin := PixelEffect.reward_coin()
+	coin.name = "RewardCoin"
+	coin.position = Vector2(15, 12)
+	coin.scale = Vector2.ONE * 1.3
+	icon.add_child(coin)
+	coin.play()
+	var value := _label("동전 +%d" % amount, 15, AMBER)
+	value.name = "CoinGainAmount"
+	row.add_child(value)
+	return badge
 
 
 func _build_training_toolbar() -> void:

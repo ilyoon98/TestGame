@@ -1,8 +1,11 @@
 extends Control
 
 const ActorPortrait := preload("res://ui/actor_portrait.gd")
+const PixelEffect := preload("res://ui/pixel_effect.gd")
 const PARTS := preload("res://combat/threshold_run.gd").PARTS
+const HEARTH_POSITION := Vector2(0.52, 0.71)
 var _background: TextureRect
+var _campfire: AnimatedSprite2D
 var _guests: Array[Dictionary] = []
 
 
@@ -14,10 +17,15 @@ func setup(run: RefCounted, at_exit := false) -> void:
 	accessibility_name = modes[file]
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_background = TextureRect.new()
-	_background.texture = load("res://art/locations/" + file + ".webp")
+	_background.texture = load("res://art/locations/" + ("camp-hearth" if resting else file) + ".webp")
 	_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_background)
+	if resting:
+		_campfire = PixelEffect.campfire()
+		_campfire.name = "Campfire"
+		add_child(_campfire)
+		_campfire.play()
 	var roster := {}
 	for side: String in run.living_roster():
 		var actor: Dictionary = run.get(side)
@@ -74,6 +82,9 @@ func _layout() -> void:
 	var origin := (size - frame_size) / 2.0
 	_background.position = origin
 	_background.size = frame_size
+	if _campfire != null:
+		_campfire.position = (origin + frame_size * HEARTH_POSITION).round()
+		_campfire.scale = Vector2.ONE * (frame_size.x / 205.0)
 	for guest: Dictionary in _guests:
 		var seat: Array = guest.seat
 		var width := frame_size.x * float(seat[2]) / 100.0

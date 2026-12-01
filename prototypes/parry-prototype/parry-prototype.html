@@ -250,6 +250,7 @@
   다섯 패턴은 <b>서로 다른 자세에서 출발</b>합니다. 같은 패턴은 언제나 똑같이 움직이므로, 외우면 시작만 보고 대응할 수 있습니다.<br>
   이지선다는 두 쌍입니다 — <b class="pairA">중단 시작(2·3번)</b>은 460ms를, <b class="pairB">상단 시작(4·5번)</b>은 540ms를 똑같이 버티다 갈라집니다. <b>아래에서 시작하면 무조건 빠른 공격</b>이니 그것만은 즉답할 수 있습니다.<br>
   패링에 성공하면 보스 <b>체력</b>이 깎입니다. 체력 66·33에서 보스가 잠시 무너지고, 그때마다 접근·버팀 구간이 빨라지고 콤보가 길어집니다. 페이크를 안 물면 見切로 체력 1이 깎입니다.<br>
+  칼이 맞닿을 때 <b>은백색</b>은 일반 패링, <b>금색</b>은 퍼펙트, <b>청색</b>은 늦은 구제입니다.<br>
   <b style="color:#7f8797">v0.7 —</b> 이제 <b>몸 전체가 자세를 잡습니다</b>. 아래는 웅크리고, 상단은 곧추서고, 앞으로 나오는지 뒤로 빠지는지가 실루엣으로 보입니다. 칼 잔상도 방향을 알려줍니다.<br>
   기본값은 <b>쉬움 · 3패턴</b>입니다 — 이지선다가 한 쌍(중단)뿐이고, 갈라진 뒤에는 <b>시간이 60%로 느려져</b> 판단할 여유가 생깁니다. 익숙해지면 위에서 <b>5개</b>를 눌러 상단 쌍을 추가하세요.
 </div>
@@ -410,6 +411,57 @@ const W = cv.width, H = cv.height;
 const GROUND = 400;
 const PX = 300, BX = 620;
 
+// https://github.com/patch-gg/pixelfx/blob/5294518ce7c72e48b6100a744596e0acf57f2826/src/fx/impacts/parry.js
+// 충돌 중심은 내보낸 스프라이트 시트의 바닥 기준점보다 30px 위에 있다.
+const CLASH_ATLAS = { width: 200, height: 112, columns: 5, frames: 31, pivotX: 100, pivotY: 66 };
+const CLASH_FPS = { normal: 48, perfect: 40, late: 60 };
+
+class ParryClashEffects {
+  #active = [];
+  #sprites = new Map();
+
+  constructor() {
+    for (const kind of Object.keys(CLASH_FPS)) {
+      const sprite = new Image();
+      sprite.src = `assets/parry-${kind}.png`;
+      this.#sprites.set(kind, sprite);
+    }
+  }
+
+  play(kind, x, y) {
+    this.#active.push({ sprite: this.#sprites.get(kind), fps: CLASH_FPS[kind], x, y, frame: 0 });
+  }
+
+  reset() { this.#active.length = 0; }
+
+  update(ms) {
+    if (!this.#active.length) return;
+    for (const effect of this.#active) effect.frame += ms * effect.fps / 1000;
+    this.#active = this.#active.filter(effect => effect.frame < CLASH_ATLAS.frames);
+  }
+
+  get contact() {
+    const latest = this.#active.at(-1);
+    if (latest && latest.frame < 2) return { x: latest.x, y: latest.y };
+  }
+
+  draw(ctx) {
+    if (!this.#active.length) return;
+    const { width, height, columns, pivotX, pivotY } = CLASH_ATLAS;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const effect of this.#active) {
+      if (!effect.sprite.naturalWidth) continue;
+      const frame = Math.floor(effect.frame);
+      const sx = (frame % columns) * width, sy = Math.floor(frame / columns) * height;
+      ctx.drawImage(effect.sprite, sx, sy, width, height,
+        Math.round(effect.x - pivotX), Math.round(effect.y - pivotY), width, height);
+    }
+    ctx.restore();
+  }
+}
+
+const clashEffects = new ParryClashEffects();
 let G, effects, shake, flash, hitstop, timeScale, slowmo;
 
 function reset() {
@@ -433,6 +485,7 @@ function reset() {
     },
     stat: { parry: 0, perfect: 0, late: 0, read: 0, baited: 0, hit: 0, streak: 0, best: 0 },
   };
+  clashEffects.reset();
   effects = []; shake = 0; flash = 0; hitstop = 0; timeScale = 1; slowmo = 0;
 }
 reset();
@@ -648,6 +701,17 @@ function updateBoss(dt) {
   }
 }
 
+function strikeLine(atk, lunge) {
+  const startY = GROUND - 60 + atk.h;
+  return { startX: BX - lunge * 34 + 20, startY, endX: PX + 20, endY: startY + (atk.h < 0 ? 16 : -16) };
+}
+
+function strikeContact(atk, lunge) {
+  const x = PX + 43;
+  const { startX, startY, endX, endY } = strikeLine(atk, lunge);
+  return { x, y: endY + (startY - endY) * (x - endX) / (startX - endX) };
+}
+
 // 공격이 실제로 닿는 순간 — 모든 판정이 여기 한 프레임에서 결정된다
 function resolveStrike() {
   const b = G.boss, p = G.player;
@@ -668,9 +732,8 @@ function resolveStrike() {
     hitstop = perfect ? S.hitstop * 1.5 : S.hitstop;
     shake += (perfect ? 9 : 5.5) * S.shake;
     flash = perfect ? .5 : .3;
-    const cy = GROUND - 60 + atk.h;
-    burst((PX + BX) / 2 - 40, cy, perfect ? 24 : 14, perfect ? '#ffd76b' : '#e8eef7', perfect ? 4.5 : 3);
-    ring((PX + BX) / 2 - 40, cy, perfect ? '#ffd76b' : '#e8eef7');
+    const { x, y } = strikeContact(atk, b.lunge);
+    clashEffects.play(perfect ? 'perfect' : 'normal', x, y);
     perfect ? SFX.perfect() : SFX.parry();
     damageBoss(S.parryDmg * atk.mul * (perfect ? PERFECT_MUL : 1));
   } else {
@@ -722,10 +785,9 @@ function lateRescue() {
   G.stat.parry++; G.stat.late++;
   G.stat.streak++; G.stat.best = Math.max(G.stat.best, G.stat.streak);
 
-  const cy = GROUND - 60;
   hitstop = S.hitstop * .8; shake += 5 * S.shake; flash = .3;
-  burst((PX + BX) / 2 - 40, cy, 12, '#7fd4e8', 2.8);
-  ring((PX + BX) / 2 - 40, cy, '#7fd4e8');
+  const { x, y } = strikeContact(pend.atk, G.boss.lunge);
+  clashEffects.play('late', x, y);
   SFX.late();
   damageBoss(S.parryDmg * pend.atk.mul * LATE_MUL);
 }
@@ -806,6 +868,7 @@ function frame(now) {
 
   if (hitstop > 0) { hitstop -= real; }
   else {
+    clashEffects.update(real);
     if (G.pending) {
       G.pending.real += real;            // 유예는 실시간으로 흐른다
       timeScale = 0.16;
@@ -888,6 +951,7 @@ function draw() {
   drawBoss();
   drawPlayer();
   drawEffects();
+  clashEffects.draw(ctx);
   drawPending();
   drawHUD();
   drawTimingMeter();
@@ -908,6 +972,7 @@ function draw() {
 function drawPlayer() {
   const p = G.player;
   const x = PX + p.lean, y = GROUND;
+  const contact = p.state === 'idle' ? clashEffects.contact : undefined;
 
   ctx.save();
   if (p.state === 'hurt' && Math.floor(p.t / 60) % 2 === 0) ctx.globalAlpha = .4;
@@ -919,10 +984,11 @@ function drawPlayer() {
   ctx.fillRect(x - 12, y - 62, 24, 62);
   ctx.fillStyle = '#0b0e14'; ctx.fillRect(x - 8, y - 56, 16, 12);
 
-  ctx.strokeStyle = p.state === 'parry' ? '#fff' : '#9fb0c4';
-  ctx.lineWidth = p.state === 'parry' ? 4 : 3;
+  const guarding = p.state === 'parry' || Boolean(contact);
+  ctx.strokeStyle = guarding ? '#fff' : '#9fb0c4';
+  ctx.lineWidth = guarding ? 4 : 3;
   ctx.beginPath();
-  if (p.state === 'parry') { ctx.moveTo(x + 12, y - 22); ctx.lineTo(x + 30, y - 66); }
+  if (guarding) { ctx.moveTo(x + 12, y - 22); ctx.lineTo(contact?.x ?? x + 30, contact?.y ?? y - 66); }
   else { ctx.moveTo(x + 10, y - 30); ctx.lineTo(x + 34, y - 58); }
   ctx.stroke();
   ctx.restore();
@@ -1049,11 +1115,11 @@ function drawBoss() {
 
   if (b.state === 'strike' && b.cur) {
     const k = 1 - b.t / b.dur;
-    const cy = cy0 + b.cur.h;
+    const { startX, startY, endX, endY } = strikeLine(b.cur, b.lunge);
     ctx.save();
     ctx.globalAlpha = k * .9;
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = (b.cur.dmg > 1 ? 11 : 7) * k + 1;
-    ctx.beginPath(); ctx.moveTo(x + 20, cy); ctx.lineTo(PX + 20, cy + (b.cur.h < 0 ? 16 : -16)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(endX, endY); ctx.stroke();
     ctx.restore();
   }
 

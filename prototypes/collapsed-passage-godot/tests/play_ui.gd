@@ -108,12 +108,20 @@ func _check() -> void:
 			_check_focused(vp, size, "rest")
 			var guest := ui.find_child("Guest_guard", true, false)
 			_expect(guest != null and guest.sprite_path.ends_with("camp-poses/guard-normal.webp"), "Living guard rests beside the campfire")
+			var campfire := ui.find_child("Campfire", true, false) as AnimatedSprite2D
+			_expect(campfire != null and campfire.is_playing() and campfire.sprite_frames.get_animation_loop(&"default"),
+				"The fire plays in a loop during rest")
+			if campfire != null:
+				var frame := campfire.frame
+				await create_timer(0.12).timeout
+				_expect(campfire.frame != frame, "The campfire advances while the party rests")
 			if args.size() == 1:
 				await _capture(vp, args[0], "godot-camp-rest")
 			_press(ui, "Treat_companion_arms")
 			await process_frame
 			guest = ui.find_child("Guest_guard", true, false)
 			_expect(guest != null and guest.sprite_path.ends_with("guard-sd.png"), "Camp switches to the standing party after treatment")
+			_expect(ui.find_child("Campfire", true, false) == null, "The campfire animation ends on the departure screen")
 			_expect(ui.run.companion.body.arms.hp == 5 and ui.run.player.body.legs.hp == 5, "Treatment must target only the selected part")
 			_expect(ui.find_children("Treat_*", "Button", true, false).is_empty(), "Treatment can only be used once")
 			_press(ui, "Move_landing")

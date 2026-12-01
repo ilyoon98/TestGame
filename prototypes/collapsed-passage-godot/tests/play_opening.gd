@@ -85,7 +85,7 @@ func _check() -> void:
 		await process_frame
 		var replay: Control = opening._display
 		_expect(replay.run.data.map == layout, "Re-entering a seed must reproduce the map")
-		_fight_to_map(opening)
+		await _fight_to_map(opening, vp, not skip)
 		await process_frame
 		_focus(vp, size, "seeded map")
 		_expect(replay.run.coins == 1, "Winning a seeded fight should award a coin")
@@ -107,12 +107,13 @@ func _check() -> void:
 
 func _create(parent: SubViewport, path: String) -> Control:
 	var opening := Startup.instantiate()
+	opening.title_intro = false
 	opening.tutorial_path = path
 	parent.add_child(opening)
 	return opening
 
 
-func _fight_to_map(opening: Control) -> void:
+func _fight_to_map(opening: Control, viewport: SubViewport, capture := false) -> void:
 	var game: Control = opening._display
 	_press(opening, "BeginCombat")
 	game.set_process(false)
@@ -120,8 +121,13 @@ func _fight_to_map(opening: Control) -> void:
 		if game.run.phase != "combat" and game._hold == 0:
 			break
 		game._process(0.1)
+	_check_coin_gain(game, 1)
+	if capture:
+		await process_frame
+		await _capture(viewport, "godot-coin-victory")
 	_press(opening, "Recruit_guard")
 	_press(opening, "SkipReward")
+	_expect(game.find_child("CoinGain", true, false) == null, "Changing screens must not repeat the coin gain")
 
 
 func _check_market_and_mystery(vp: SubViewport, path: String) -> void:
@@ -133,7 +139,7 @@ func _check_market_and_mystery(vp: SubViewport, path: String) -> void:
 	(opening.find_child("MapWidths", true, false) as LineEdit).text = "3,3"
 	_press(opening, "StartRun")
 	_press(opening, "OpeningSkip")
-	_fight_to_map(opening)
+	await _fight_to_map(opening, vp)
 	var game: Control = opening._display
 	_press(opening, "Move_room-1-3")
 	await game.arrived
@@ -141,6 +147,7 @@ func _check_market_and_mystery(vp: SubViewport, path: String) -> void:
 	_expect(game.run.data.map[game.run.area].type == "shop", "Seed 2 should offer the market")
 	_press(opening, "Buy_lockpicks")
 	_expect(game.run.coins == 0 and game.run.lockpicks, "Market purchase should change coins and inventory")
+	_expect(game.find_child("CoinGain", true, false) == null, "Spending coins must not animate a gain")
 	_press(opening, "Move_room-2-3")
 	await game.arrived
 	await process_frame
@@ -150,7 +157,22 @@ func _check_market_and_mystery(vp: SubViewport, path: String) -> void:
 	_press(opening, "TakeMystery")
 	await process_frame
 	_expect(not game.run.lockpicks and game.run.coins == 2 and game.run.distance == distance, "The cache should consume the lockpick instead of escape margin")
+	_check_coin_gain(game, 2)
+	await _capture(vp, "godot-coin-mystery")
 	_expect(opening.find_child("Move_lift", true, false) != null, "Resolving the event must reopen the path")
+	game.run.pending_mystery = "cache"
+	game._show()
+	_press(opening, "SkipMystery")
+	_expect(game.run.coins == 2 and game.find_child("CoinGain", true, false) == null,
+		"Skipping an event must not animate a coin gain")
+
+
+func _check_coin_gain(game: Control, amount: int) -> void:
+	var value := game.find_child("CoinGainAmount", true, false) as Label
+	var coin := game.find_child("RewardCoin", true, false) as AnimatedSprite2D
+	_expect(value != null and value.text == "동전 +%d" % amount, "Coin badge shows the exact amount awarded")
+	_expect(coin != null and coin.is_playing() and not coin.sprite_frames.get_animation_loop(&"default"),
+		"A new coin gain plays one spin")
 
 
 func _capture(vp: SubViewport, id: String) -> void:

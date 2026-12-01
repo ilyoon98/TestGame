@@ -20,6 +20,7 @@ func _check() -> void:
 		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		root.add_child(viewport)
 		var startup := Startup.instantiate()
+		startup.title_intro = false
 		var path := "user://combat-effects-%s.cfg" % Crypto.new().generate_random_bytes(8).hex_encode()
 		var saved := ConfigFile.new()
 		saved.set_value("opening", "tutorial_v1", true)
@@ -44,6 +45,7 @@ func _check() -> void:
 			"Cast shows its shared skill art and highlights the charged slot")
 		_expect(game._fighters.enemy.hp.value == max_hp, "HP should wait for contact")
 		var contact_delay: float = game._contact_left
+		_expect(game._effect._impact_sprites.is_empty(), "Damage sprite waits for contact")
 
 		game._pause.pressed.emit()
 		game._process(0.5)
@@ -59,9 +61,11 @@ func _check() -> void:
 			"Contact plays the hit still, impact and low thud")
 		_expect(game._fighters.enemy.hp.value == max_hp - 2, "Contact updates HP")
 		_expect(game._fighters.enemy.hp.trail == max_hp, "Contact leaves the lost portion visible")
+		var hit_sprite := _expect_impact_sprite(game, "hit-spark.png", 1.0)
 		game._pause.pressed.emit()
 		game._process(1.5)
 		_expect(game._fighters.enemy.hp.trail == max_hp, "White trail freezes while combat is paused")
+		_expect(hit_sprite != null and hit_sprite.frame == 0, "Damage sprite freezes while combat is paused")
 		game._pause.pressed.emit()
 		if args.size() == 1 and size.x == 1100:
 			await RenderingServer.frame_post_draw
@@ -73,6 +77,7 @@ func _check() -> void:
 		_advance_until(game, func(): return game._effect._event.get("type") == "guard")
 		_expect(game._fighters.player.pose == "guard" and game._effect._event.get("added") == 3,
 			"Guard uses its pose and the blue guard amount")
+		_expect(game._effect._impact_sprites.is_empty(), "Guard clears the previous damage sprite")
 		_expect(_cues.is_empty(), "Muted guard still draws but schedules no sound")
 		if args.size() == 1 and size.x == 1100:
 			await RenderingServer.frame_post_draw
@@ -83,6 +88,8 @@ func _check() -> void:
 		game._process(0.11)
 		_expect(game._effect._event.get("blocked") == 3 and game._effect._event.get("dealt") == 2,
 			"Partial guard displays both blocked and received damage")
+		var received_atlas := "crit-hit.png" if game._effect._event.get("critical", 0) > 0 else "hit-spark.png"
+		_expect_impact_sprite(game, received_atlas, -1.0)
 		_expect(_has_cue(game, "block-hit"), "Partial block has both metal clang and hit thud")
 		if args.size() == 1 and size.x == 1100:
 			await RenderingServer.frame_post_draw
@@ -101,7 +108,9 @@ func _check() -> void:
 		_expect(_control(game, "ToggleCombatAudio").text == "효과음 끔", "Mute survives view changes")
 		startup._show_home()
 		_press(startup, "StartTraining")
-		_check_training(startup._display)
+		await _check_training(startup._display)
+		var capture_dir: String = args[0] if args.size() == 1 and size.x == 1100 else ""
+		await _check_critical_impact(startup._display, viewport, capture_dir)
 		startup._display._audio.stop_cues()
 		viewport.free()
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
@@ -111,7 +120,7 @@ func _check() -> void:
 	for error: String in _errors:
 		push_error(error)
 	if _errors.is_empty():
-		print("Combat effects, one-second HP trail, pause, mute and session settings passed at both viewport sizes")
+		print("Combat effects, pixel impacts, one-second HP trail, pause, mute and session settings passed at both viewport sizes")
 	quit(0 if _errors.is_empty() else 1)
 
 
@@ -154,6 +163,7 @@ func _check_training(game: Control) -> void:
 	game._process(0.11)
 	_expect(game._effect._event.get("dealt") == 0 and game._fighters.player.pose == "guard" and _cues == ["block"],
 		"A full block uses the guard pose and metal cue without a damage cue")
+	_expect(game._effect._impact_sprites.is_empty(), "A full block has no damage sprite")
 	game.run.player.body.chest.hp = 3
 	game.run.player.hp -= 4
 	_advance_until(game, func(): return game._effect._mode == "healing")
@@ -163,11 +173,58 @@ func _check_training(game: Control) -> void:
 	_expect(_has_cue(game, "heal") and game._fighters.player.hp.value == game.run.player.hp,
 		"Healing contact updates the health and plays the heal cue")
 	_check_multiple_contacts(game)
+	await process_frame
 	_press(game, "TrainingMap")
 	_press(game, "Move_lift")
 	_press(game, "BeginCombat")
 	_advance_until(game, func(): return game._last_gate == "bell")
 	_expect(_has_cue(game, "bell"), "Bellboy has its own audible windup")
+
+
+func _check_critical_impact(game: Control, viewport: SubViewport, directory: String) -> void:
+	_press(game, "TrainingMap")
+	_press(game, "Move_threshold")
+	_expect(game.run.set_training_skill("companion3", 0, "snapShot"), "Archer can equip a critical-capable shot")
+	_press(game, "BeginCombat")
+	await process_frame
+	await process_frame
+	game.run.enemy_ready_at = 999999
+	for slot: Dictionary in game.run.slots:
+		if slot.id != "snapShot":
+			slot.readyAt = 999999
+	_advance_until(game, func(): return game._projectile == "arrow" and game._effect._mode == "arrow")
+	_expect(game._effect._impact_sprites.is_empty(), "An arrow has no damage sprite while in flight")
+	game._process(game._contact_left + 0.001)
+	_expect(game._effect._event.get("critical", 0) > 0, "Healthy archer's shot deals critical bonus damage")
+	var spark := _expect_impact_sprite(game, "crit-hit.png", 1.0)
+	if spark == null:
+		return
+	_expect(game._fighters.enemy.sprite.get_global_rect().has_point(spark.global_position),
+		"The critical spark appears on the defender in the laid-out battle view")
+	game._process(0.04)
+	_expect(spark.frame == 0, "Critical hit holds the first flash")
+	if not directory.is_empty():
+		await RenderingServer.frame_post_draw
+		_capture(viewport, directory, "godot-combat-crit-flash.png")
+	game._process(0.09)
+	_expect(spark.frame > 0, "Critical hit releases into the next frames")
+	if not directory.is_empty():
+		await RenderingServer.frame_post_draw
+		_capture(viewport, directory, "godot-combat-crit-sparks.png")
+
+
+func _expect_impact_sprite(game: Control, filename: String, direction: float) -> Sprite2D:
+	var sprites: Array[Sprite2D] = game._effect._impact_sprites
+	_expect(sprites.size() == 1, "A damage event displays one pixel impact at its target")
+	if sprites.is_empty():
+		return null
+	var sprite := sprites[0]
+	_expect(sprite.texture.resource_path.ends_with(filename), "Expected %s, got %s" % [filename, sprite.texture.resource_path])
+	_expect(sprite.transform.x.x == direction, "Sparks follow the attack direction")
+	_expect(sprite.position == game._effect._targets[0].round(), "Sprite origin matches the body anchor")
+	_expect(sprite.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and sprite.show_behind_parent,
+		"Pixel impact stays sharp behind the damage readout")
+	return sprite
 
 
 func _check_multiple_contacts(game: Control) -> void:
