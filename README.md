@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 포켓몬 기술 탐정 | [index.html](prototypes/pokemon-move-quiz/index.html) | 기술을 한 장씩 공개하며 포켓몬을 맞히는 게임입니다. 스칼렛·바이올렛 기준 733종. `Start.cmd` 또는 HTML을 직접 열거나, `cd prototypes/pokemon-move-quiz` 후 `npm start`로 `http://127.0.0.1:4186`에서 실행합니다. |
 | 동전 뒤집기 연출 | [coin.html](prototypes/coin-flip/coin.html) | 동전 뒤집기 |
+| 달잎 관리실 | [index.html](prototypes/moonleaf-salon/index.html) | HTML 파일을 브라우저에서 바로 엽니다. 손님의 요청을 읽고 코스 두 개를 직접 진행합니다. 하루를 마감하면 다음 날 손님이 늘고, 7일차까지 새 관리 미니게임이 열립니다. [코스 표](prototypes/moonleaf-salon/COURSES.md) · [캐릭터와 의상 모드](prototypes/moonleaf-salon/MODDING.md) |
 | 백야선 | [index.html](prototypes/white-night-line/index.html) | 브라우저에서 **원정 시작** 또는 **5대2 테스트**를 누릅니다. 설치 없이 주사위 이동과 코인 합을 재생하는 자동 전투 실험입니다. [연출과 테스트](prototypes/white-night-line/VISUAL_DESIGN.md) |
 | 루치아 · 빈콜리의 등불 | [웹판](prototypes/collapsed-passage/index.html)<br>[Godot판](prototypes/collapsed-passage-godot/project.godot)<br>[연출 실험실](prototypes/collapsed-passage-fx-lab/index.html) | 웹판은 수녀 루치아가 동료와 함께 지하 감옥을 탈출하며 부위별 부상과 추격을 관리하는 덱빌딩 오토배틀러입니다. ES 모듈을 쓰므로 로컬 HTTP 서버로 엽니다. [기획서](prototypes/collapsed-passage/DESIGN.md)<br>Godot판은 Godot 4.7.2에서 프로젝트를 가져온 뒤 F5로 실행합니다. 오프닝과 튜토리얼을 거쳐 격리문부터 지상 출구까지 플레이합니다. [실행 안내](prototypes/collapsed-passage-godot/README.md)<br>연출 실험실에서는 일반·치명타·부상·결손 피해 숫자와 컷인·컷신을 조정합니다. 웹판 원화를 상대 경로로 읽으므로 로컬 HTTP 서버로 엽니다. |
 | 주사위 굴리기 · 땅따먹기 | [dice2d.html](prototypes/dice/dice2d.html), [dice_land_phase7.html](prototypes/dice/dice_land_phase7.html) | 2D 주사위와 주사위 땅따먹기 |

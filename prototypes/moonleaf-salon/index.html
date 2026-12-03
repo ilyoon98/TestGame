@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4efe2">
+  <title>달잎 관리실</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="catalog.js" defer></script>
+  <script src="game.js" defer></script>
+  <script src="tool-gesture.js" defer></script>
+  <script src="effects.js" defer></script>
+  <script src="mods.js" defer></script>
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <div class="salon">
+    <header class="page-header">
+      <div class="brand">
+        <span class="moon-mark" aria-hidden="true"></span>
+        <h1>달잎 관리실</h1>
+      </div>
+      <div class="header-status">
+        <button type="button" id="mod-open" class="secondary mod-open">모드</button>
+        <p id="day-status" class="day-status"></p>
+        <div class="wallet" aria-label="보유 코인">
+          <span class="coin-dot" aria-hidden="true"></span>
+          <output id="wallet" aria-live="polite">0 코인</output>
+          <canvas id="coin-fx" class="coin-fx" aria-hidden="true" hidden></canvas>
+        </div>
+      </div>
+    </header>
+
+    <nav class="steps" aria-label="방문 진행">
+      <ol>
+        <li data-step="0">접수</li>
+        <li data-step="1">코스 진행</li>
+        <li data-step="2">정산</li>
+      </ol>
+    </nav>
+
+    <main class="workspace">
+      <figure class="guest">
+        <div class="portrait" id="portrait" data-stage="reception">
+          <div class="reception-scene" id="reception-scene">
+            <img id="room-art" class="room-art art-layer" src="assets/counter-room.png" alt="" width="1448" height="1086">
+            <div class="standing-guest">
+              <img id="guest-art" class="art-layer" src="assets/momo-standing.png" alt="카운터 앞에 선 모모" width="1024" height="1536">
+              <img id="expression-art" class="expression-art art-layer" alt="" width="1024" height="1536" hidden>
+              <div id="standing-outfit" class="art-stack" aria-hidden="true"></div>
+            </div>
+            <div class="counter-front" aria-hidden="true"></div>
+            <div id="room-front" class="art-stack" aria-hidden="true"></div>
+          </div>
+          <div id="course-scene" class="art-stack" hidden>
+            <div id="course-under" class="art-stack" aria-hidden="true"></div>
+            <img id="course-art" class="course-art art-layer" alt="" width="1448" height="1086" hidden>
+            <div id="course-over" class="art-stack" aria-hidden="true"></div>
+          </div>
+          <canvas id="aroma-fx" class="aroma-fx" aria-hidden="true" hidden></canvas>
+          <div class="scene" id="scene"></div>
+        </div>
+        <figcaption>
+          <div id="guest-name" class="guest-name">모모</div>
+          <div id="guest-note" class="guest-note">숲길 배달부</div>
+        </figcaption>
+        <div id="speech" class="speech" hidden>
+          <div class="speech-heading">
+            <cite id="speech-speaker"></cite>
+            <button type="button" id="speech-skip">한 번에 보기</button>
+          </div>
+          <p class="speech-copy">
+            <span id="speech-full" aria-live="polite"></span>
+            <span id="speech-typed" aria-hidden="true"></span>
+          </p>
+        </div>
+      </figure>
+
+      <section class="panel" id="panel" aria-labelledby="stage-title"></section>
+    </main>
+    <p class="sr-only" id="status" role="status"></p>
+  </div>
+  <dialog id="mod-dialog" class="mod-dialog" aria-labelledby="mod-title">
+    <div class="mod-header">
+      <h2 id="mod-title">캐릭터 모드</h2>
+      <form method="dialog"><button type="submit" class="secondary" autofocus>닫기</button></form>
+    </div>
+    <p>manifest.json과 모드에서 사용하는 그림을 함께 선택해요.</p>
+    <input id="mod-files" type="file" accept=".json,.png,.webp,.jpg,.jpeg" multiple hidden>
+    <div class="mod-actions">
+      <button type="button" class="secondary" data-mod-action="pick">모드 파일 가져오기</button>
+      <button type="button" class="secondary" data-mod-action="demo">예시 의상 적용</button>
+      <a href="MODDING.md">모드 작성법</a>
+    </div>
+    <p id="mod-notice" class="mod-notice" role="status"></p>
+    <div class="mod-body">
+      <ul id="mod-list" class="mod-list" aria-label="설치한 모드"></ul>
+      <div id="mod-preview" class="mod-preview" role="img" aria-label="상의와 하의를 포함한 전신 미리보기" hidden></div>
+    </div>
+  </dialog>
+  <noscript>달잎 관리실을 플레이하려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
+</body>
+</html>
