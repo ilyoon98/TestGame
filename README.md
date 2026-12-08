@@ -8,7 +8,7 @@
 
 | 실험 | 실행 링크 | 내용 |
 | --- | --- | --- |
-| 체스 | [index.html](prototypes/chess/index.html) | HTML 파일을 브라우저에서 바로 엽니다. 한 화면에서 두 사람이 번갈아 두며, 합법 수 표시, 기보, 무르기, 판 뒤집기를 지원합니다. |
+| 이동 전장 체스 | [index.html](prototypes/chess/index.html) | 브라우저에서 한 화면으로 두 사람이 대국합니다. 전장을 열어 증원을 얻고, 턴 끝에 이동을 예약할 수 있습니다. 테스트 모드에서 기물별 공격과 체크메이트 연출을 바로 볼 수 있습니다. |
 | 포켓몬 기술 탐정 | [index.html](prototypes/pokemon-move-quiz/index.html) | 기술을 한 장씩 공개하며 포켓몬을 맞히는 게임입니다. 스칼렛·바이올렛 기준 733종. `Start.cmd` 또는 HTML을 직접 열거나, `cd prototypes/pokemon-move-quiz` 후 `npm start`로 `http://127.0.0.1:4186`에서 실행합니다. |
 | 동전 뒤집기 연출 | [coin.html](prototypes/coin-flip/coin.html) | 동전 뒤집기 |
 | 달잎 관리실 | [index.html](prototypes/moonleaf-salon/index.html) | HTML 파일을 브라우저에서 바로 엽니다. 손님의 요청을 읽고 코스 두 개를 직접 진행합니다. 하루를 마감하면 다음 날 손님이 늘고, 7일차까지 새 관리 미니게임이 열립니다. [코스 표](prototypes/moonleaf-salon/COURSES.md) · [캐릭터와 의상 모드](prototypes/moonleaf-salon/MODDING.md) |

@@ -3,73 +3,105 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#182324">
-  <title>체스</title>
+  <meta name="theme-color" content="#181727">
+  <title>이동 전장 체스</title>
   <link rel="stylesheet" href="style.css">
-  <script src="chess.js" defer></script>
-  <script src="main.js" defer></script>
+  <link rel="stylesheet" href="moving-chess.css">
+  <script src="moving-chess.js" defer></script>
+  <script src="moving-chess-motion.js" defer></script>
+  <script src="moving-chess-view.js" defer></script>
 </head>
 <body>
-  <main class="workspace">
+  <main class="moving-workspace">
     <header class="masthead">
-      <h1>체스</h1>
-      <span class="mode">2인 로컬 대국</span>
-      <button class="control primary" id="new-game" type="button">새 대국</button>
+      <div>
+        <h1>이동 전장 체스</h1>
+        <p class="mode">2인 로컬 대국</p>
+      </div>
+      <button class="control primary" id="restart-moving" type="button">새 대국</button>
     </header>
 
-    <div class="layout">
-      <section class="table" aria-label="대국판">
-        <div class="player" id="top-player"></div>
-        <div class="board-shell">
-          <div class="board" id="board" role="grid" aria-label="체스판" aria-describedby="board-help"></div>
+    <div class="moving-layout">
+      <section class="terrain" aria-labelledby="status-moving">
+        <header class="arena-status" role="status" aria-atomic="true">
+          <div class="current-turn" id="current-turn" data-side="w">
+            <span class="turn-marker" aria-hidden="true"></span>
+            <h2 id="status-moving">백 차례</h2>
+            <span class="turn-code" id="turn-code" aria-hidden="true">WHITE TURN</span>
+          </div>
+          <p id="shift-moving"></p>
+        </header>
+        <section class="reservation-panel" id="reservation-panel" aria-labelledby="reservation-title" hidden>
+          <h3 id="reservation-title">턴 종료 · 전장 이동 예약</h3>
+          <p>전장을 점선 위치로 끌어 놓거나 아래 위치를 고르세요. 내 다음 차례에 이동합니다.</p>
+          <div class="reservation-controls">
+            <div class="reservation-choices" id="reserve-field" role="group" aria-label="이동할 전장"></div>
+            <div class="reservation-choices" id="reserve-destination" role="group" aria-label="도착 위치"></div>
+            <button type="button" class="control primary" id="end-moving-turn">그대로 턴 종료</button>
+          </div>
+        </section>
+        <div class="arena-frame">
+          <div class="viewport" id="arena-viewport" aria-label="전장 지도">
+            <div class="arena" id="arena" aria-describedby="arena-help">
+              <div id="dock-targets" class="dock-targets" aria-hidden="true"></div>
+            </div>
+          </div>
+          <div class="turn-overlay" id="turn-overlay" aria-hidden="true">
+            <div class="turn-banner" id="turn-banner"></div>
+          </div>
+          <div class="combat-overlay" id="combat-overlay" aria-hidden="true" hidden></div>
         </div>
-        <div class="player" id="bottom-player"></div>
+        <p class="arena-help" id="arena-help">빛나는 기물을 움직일 수 있습니다. 실선은 현재 연결, 점선은 전장 이동 예고입니다.</p>
       </section>
 
-      <aside class="scorecard" aria-label="대국 정보">
-        <div class="game-status" role="status" aria-atomic="true">
-          <p class="small-label" id="move-count">1번째 수</p>
-          <p class="headline" id="status">백 차례</p>
-          <p class="detail" id="detail">백이 먼저 움직입니다.</p>
-        </div>
-        <div class="notation">
-          <h2>기보</h2>
-          <div class="history" id="history" tabindex="0" aria-label="기보 목록">
-            <table aria-label="대국 기보">
-              <thead><tr><th scope="col">수</th><th scope="col">백</th><th scope="col">흑</th></tr></thead>
-              <tbody id="moves"></tbody>
-            </table>
-            <p class="empty" id="empty">첫 수를 두면 여기에 기록됩니다.</p>
-          </div>
-        </div>
-        <div class="controls">
-          <button class="control" id="undo" type="button"><span aria-hidden="true">↶</span> 한 수 무르기</button>
-          <button class="control" id="flip" type="button" aria-pressed="false"><span aria-hidden="true">⇅</span> 판 뒤집기</button>
-          <button class="control draw" id="draw" type="button" hidden>무승부 선언</button>
-        </div>
+      <aside class="command" aria-label="대국 정보">
+        <section class="expansion">
+          <h2>전장 개방</h2>
+          <p class="rules">자기 차례에 수를 쓰지 않고 진영 쪽에 전장을 엽니다. 증원은 개방한 쪽에 생기고, 전장에는 양쪽 모두 진입할 수 있습니다.</p>
+          <label class="practice-toggle">
+            <input id="practice-opening" type="checkbox">
+            <span>테스트 모드 · 즉시 개방과 연출 미리보기</span>
+          </label>
+          <fieldset class="effect-previews" id="effect-previews" hidden>
+            <legend>연출 미리보기</legend>
+            <p>현재 차례 색으로 재생합니다.</p>
+            <div class="preview-buttons">
+              <button class="control" type="button" data-preview="p">폰 공격</button>
+              <button class="control" type="button" data-preview="n">나이트 공격</button>
+              <button class="control" type="button" data-preview="b">비숍 공격</button>
+              <button class="control" type="button" data-preview="r">룩 공격</button>
+              <button class="control" type="button" data-preview="q">퀸 공격</button>
+              <button class="control" type="button" data-preview="k">킹 공격</button>
+              <button class="control preview-mate" type="button" data-preview="mate">체크메이트</button>
+            </div>
+          </fieldset>
+          <div class="stages" id="stages"></div>
+        </section>
+        <section class="records">
+          <h2>대국 기록</h2>
+          <ol class="moving-history" id="moving-history" aria-label="대국 기록"></ol>
+          <button class="control" id="undo-moving" type="button" disabled>직전 행동 무르기</button>
+        </section>
       </aside>
-
-      <p class="help" id="board-help">기물과 목적지를 차례로 선택하세요. 키보드는 방향키와 Enter를 사용합니다.</p>
     </div>
-    <noscript><p>체스를 플레이하려면 브라우저에서 JavaScript를 켜세요.</p></noscript>
+    <noscript><p>브라우저에서 JavaScript를 켜면 대국을 시작할 수 있습니다.</p></noscript>
   </main>
 
-  <dialog id="promotion" aria-labelledby="promotion-title">
+  <dialog id="moving-promotion" aria-labelledby="moving-promotion-title">
     <form method="dialog">
-      <h2 id="promotion-title">폰 승격</h2>
-      <p>폰을 어떤 기물로 바꿀까요?</p>
-      <div class="promotion-options" id="promotion-options"></div>
-      <button class="control" value="cancel" type="submit">취소</button>
+      <h2 id="moving-promotion-title">폰 승격</h2>
+      <p>승격할 기물을 고르세요.</p>
+      <div class="promotion-options" id="moving-promotion-options"></div>
+      <button class="control" type="submit" value="cancel">취소</button>
     </form>
   </dialog>
-
-  <dialog id="restart" aria-labelledby="restart-title">
+  <dialog id="moving-restart" aria-labelledby="moving-restart-title">
     <form method="dialog">
-      <h2 id="restart-title">새 대국</h2>
-      <p>지금 대국과 기보를 지우고 다시 시작할까요?</p>
+      <h2 id="moving-restart-title">새 대국</h2>
+      <p>지금 대국을 끝내고 다시 시작할까요?</p>
       <div class="dialog-actions">
-        <button class="control" value="cancel" type="submit" autofocus>취소</button>
-        <button class="control primary" value="reset" type="submit">다시 시작</button>
+        <button class="control" type="submit" value="cancel" autofocus>취소</button>
+        <button class="control primary" type="submit" value="restart">다시 시작</button>
       </div>
     </form>
   </dialog>
