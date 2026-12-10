@@ -40,6 +40,7 @@ class MovingChessView {
 
   start() {
     const { arena, "arena-viewport": viewport, "moving-restart": restart, "moving-promotion": promotion } = this.#nodes;
+    MovingChessArt.install(arena.ownerDocument.documentElement.style);
     arena.style.setProperty("--shift-duration", `${SHIFT_MS}ms`);
     arena.addEventListener("click", (event) => {
       const button = event.target.closest("[data-cell]");
@@ -59,7 +60,9 @@ class MovingChessView {
       this.#game.setPracticeMode(practice.checked);
       this.#render();
     });
-    this.#nodes["effect-previews"].addEventListener("click", (event) => {
+    const previews = this.#nodes["effect-previews"];
+    for (const button of previews.querySelectorAll("[data-preview]")) button.prepend(this.#makePiece());
+    previews.addEventListener("click", (event) => {
       const preview = event.target.closest("[data-preview]")?.dataset.preview;
       if (preview && this.#state.practiceMode) this.#previewEffect(preview);
     });
@@ -130,8 +133,10 @@ class MovingChessView {
   #paintPiece(sprite, unit) {
     sprite.hidden = !unit;
     if (!unit) return;
+    if (sprite.dataset.side === unit.side && sprite.dataset.kind === unit.type) return;
     sprite.dataset.side = unit.side;
     sprite.dataset.kind = unit.type;
+    sprite.style.setProperty("--piece-art", MovingChessArt.piece(unit.side, unit.type));
   }
 
   #makePiece(unit) {
@@ -316,38 +321,7 @@ class MovingChessView {
     const vanish = defeated.animate(capturedMotion(flight, cell),
       { delay, duration: 260, easing: EASE_OUT, fill: "both" });
     vanish.onfinish = () => defeated.remove();
-    this.#pulseImpact(this.#mountImpact(tile, impact), impact, cell * .65, delay, 250);
-  }
-
-  #mountImpact(host, impact) {
-    const burst = this.#element("span", `capture-burst ${impact.name}`);
-    burst.dataset.effect = impact.name;
-    burst.style.setProperty("--impact-color", impact.color);
-    burst.setAttribute("aria-hidden", "true");
-    const core = this.#element("span", "impact-core");
-    const particles = impact.rays.map(() => this.#element("span", "impact-particle"));
-    burst.append(core, ...particles);
-    host.append(burst);
-    return { burst, core, particles };
-  }
-
-  #pulseImpact({ burst, core, particles }, impact, spread, delay, duration, hold = 0) {
-    const held = hold / (duration + hold);
-    const timing = { delay, duration: duration + hold, fill: hold ? "forwards" : "both" };
-    if (hold) burst.style.opacity = "0";
-    const animation = burst.animate(hold ? [{ opacity: 1 }, { opacity: 1, offset: held, easing: EASE_OUT }, { opacity: 0 }] :
-      [{ opacity: 0 }, { opacity: 1, offset: .16 }, { opacity: .85, offset: .5 }, { opacity: 0 }], timing);
-    const impactScale = hold ? [{ scale: .94 }, { scale: .94, offset: held, easing: EASE_OUT }, { scale: 1.7 }] :
-      [{ scale: .45 }, { scale: 1.25, offset: .38 }, { scale: 1.55 }];
-    core.animate(impactScale, timing);
-    for (const [index, [x, y]] of impact.rays.entries()) {
-      const start = { transform: "translate(0, 0)" };
-      const frames = [start];
-      if (hold) frames.push({ ...start, offset: held, easing: EASE_OUT });
-      frames.push({ transform: `translate(${x * spread}px, ${y * spread}px) scale(.3)` });
-      particles[index].animate(frames, timing);
-    }
-    animation.onfinish = () => burst.remove();
+    MovingChessCapture.play(tile, impact.name, { size: cell * 3.2, hit: delay, recovery: 290, flip: flight.x < 0 });
   }
 
   #showCutIn(attacker, victim) {
@@ -386,28 +360,44 @@ class MovingChessView {
     const flight = pieceMotion(attacker.type, range, 0, from.width * .68, false, true);
     panel.dataset.effect = flight.impact.name;
     panel.style.setProperty("--combat-color", flight.impact.color);
-    const burst = this.#mountImpact(defending, flight.impact);
+    this.#lightStrike(active, attacker, flight.impact.color, !whiteAttack);
+    this.#lightStrike(defeated, victim, flight.impact.color, whiteAttack);
+    const impactView = { size: from.width * 2.9, flip: !whiteAttack, cutIn: true };
     if (!reduced) {
       const combat = cutInCombat(attacker.type, flight, { distance, spriteSize: from.width, stageWidth: stage.clientWidth });
       const { hit, release, hold, duration } = combat;
       striker.animate(combat.attacker, { duration, fill: "both" });
       defeated.animate(combat.victim, { duration, fill: "both" });
+      for (const sprite of [active, defeated]) {
+        sprite.animate([{ "--piece-hit-light": 1 }, { "--piece-hit-light": 1, offset: hold / (hold + 135) },
+          { "--piece-hit-light": 0 }], { delay: hit, duration: hold + 135, fill: "forwards" });
+      }
       stage.animate(combat.shake, { delay: release, duration: 158 });
       if (combat.camera) scene.animate(combat.camera, { duration, fill: "both" });
-      if (combat.reveal) attackerName.animate([{ opacity: 0 }, { opacity: 1 }], { delay: combat.reveal, duration: 75, fill: "both" });
+      if (combat.reveal) {
+        attackerName.animate([{ opacity: 0 }, { opacity: 1 }], { delay: combat.reveal, duration: 185, fill: "both" });
+        active.animate([{ "--piece-hit-light": 0 }, { "--piece-hit-light": .68, offset: .64 }, { "--piece-hit-light": 0 }],
+          { delay: combat.reveal, duration: 410, fill: "forwards" });
+      }
       this.#animateCombatLines(scene, striker, attacker.type, combat);
-      this.#pulseImpact(burst, flight.impact, from.width * .94, hit, 245, hold);
-      if (attacker.type === "q") this.#animateQueenPower(attacking, defending, combat);
+      MovingChessCapture.play(defending, flight.impact.name, { ...impactView, hit, lead: 90, hold, recovery: 320 });
+      if (attacker.type === "q") this.#animateQueenPower(attacking, combat);
       if (combat.guards) this.#animateKingGuard(attacking, attacker.side, combat);
     } else {
-      burst.burst.classList.add("still");
+      for (const sprite of [active, defeated]) sprite.style.setProperty("--piece-hit-light", ".75");
+      MovingChessCapture.play(defending, flight.impact.name, { ...impactView, still: true });
       if (attacker.type === "q") attacking.prepend(this.#element("div", "queen-aura still"));
       if (attacker.type === "k") this.#animateKingGuard(attacking, attacker.side);
     }
-    const { frames, duration } = cutInMotion(attacker.side, reduced);
+    const { frames, duration } = cutInMotion(attacker.type, attacker.side, reduced);
     const animation = panel.animate(frames, { duration, fill: "both" });
     this.#cutInAnimation = animation;
     animation.onfinish = () => this.#closeCutIn(true);
+  }
+
+  #lightStrike(sprite, unit, color, fromLeft) {
+    sprite.classList.add("pixel-lit");
+    sprite.style.setProperty("--piece-hit-art", MovingChessArt.piece(unit.side, unit.type, color, fromLeft));
   }
 
   #animateCombatLines(scene, striker, type, { hit, release, hold }) {
@@ -425,7 +415,7 @@ class MovingChessView {
     lines.animate([{ transform: "scale(.86)", opacity: 0 }, { ...strike, offset: (hit - start) / fade },
       { ...strike, offset: (release - start) / fade, easing: EASE_OUT }, { transform: "scale(1.18)", opacity: 0 }],
     { delay: start, duration: fade, fill: "both" });
-    flash.animate([{ opacity: .72 }, { opacity: .72, offset: hold / (hold + 135), easing: EASE_OUT }, { opacity: 0 }],
+    flash.animate([{ opacity: .34 }, { opacity: .34, offset: hold / (hold + 135), easing: EASE_OUT }, { opacity: 0 }],
       { delay: hit, duration: hold + 135, fill: "forwards" });
     if (type === "b" || type === "q" || type === "k") return;
     const trail = this.#element("div", "combat-motion-trail");
@@ -435,7 +425,7 @@ class MovingChessView {
       { transform: "scaleX(.68)", opacity: 0 }], { delay: start, duration: 180, easing: EASE_OUT, fill: "both" });
   }
 
-  #animateQueenPower(attacking, defending, { hit, release, hold }) {
+  #animateQueenPower(attacking, { hit, release }) {
     const halo = this.#element("div", "queen-aura");
     attacking.prepend(halo);
     const chargeDelay = 140;
@@ -445,23 +435,6 @@ class MovingChessView {
       { ...peak, offset: (hit - chargeDelay) / chargeDuration }, { ...peak, offset: (release - chargeDelay) / chargeDuration, easing: EASE_OUT },
       { transform: "scale(1.52) rotate(61deg)", opacity: 0 }], { delay: chargeDelay, duration: chargeDuration, fill: "both" });
 
-    const spokes = this.#element("div", "queen-spokes");
-    for (let angle = 0; angle < 360; angle += 45) {
-      const ray = this.#element("span", "queen-spoke");
-      ray.style.rotate = `${angle}deg`;
-      spokes.append(ray);
-    }
-    const wave = this.#element("div", "queen-wave");
-    defending.prepend(spokes, wave);
-    const convergence = 190;
-    const pulse = 160;
-    const effectDuration = convergence + hold + pulse;
-    const converge = { transform: "scale(.73)", opacity: 1 };
-    spokes.animate([{ transform: "scale(2.2)", opacity: 0, easing: EASE_OUT },
-      { ...converge, offset: convergence / effectDuration }, { ...converge, offset: (convergence + hold) / effectDuration },
-      { transform: "scale(.45)", opacity: 0 }], { delay: hit - convergence, duration: effectDuration, fill: "both" });
-    wave.animate([{ transform: "scale(.64)", opacity: 1, easing: EASE_OUT }, { transform: "scale(2.65)", opacity: 0 }],
-      { delay: release, duration: 260, fill: "forwards" });
   }
 
   #animateKingGuard(attacking, side, combat) {
@@ -511,8 +484,10 @@ class MovingChessView {
     panel.dataset.winner = winner;
     const court = this.#element("div", "mate-court");
     const seal = this.#element("div", "mate-seal");
-    const defeated = this.#makePiece({ side: winner === "w" ? "b" : "w", type: "k" });
+    const king = { side: winner === "w" ? "b" : "w", type: "k" };
+    const defeated = this.#makePiece(king);
     defeated.classList.add("mate-king");
+    this.#lightStrike(defeated, king, winner === "w" ? "#eed29c" : "#91e6cf", true);
     court.append(seal, defeated);
     const verdict = this.#element("div", "mate-verdict");
     verdict.append(this.#element("strong", "mate-title", "CHECKMATE"), this.#element("span", "mate-winner", `${SIDES[winner]} 승리`));
@@ -522,8 +497,11 @@ class MovingChessView {
     const timing = { delay: reduced ? 0 : delay, duration: motion.duration, fill: "both" };
     if (reduced) {
       defeated.style.transform = motion.fallen;
+      defeated.style.setProperty("--piece-hit-light", ".7");
     } else {
       defeated.animate(motion.king, timing);
+      defeated.animate([{ "--piece-hit-light": .15 }, { "--piece-hit-light": .95, offset: .33 },
+        { "--piece-hit-light": .2, offset: .6 }, { "--piece-hit-light": 0 }], timing);
       seal.animate(motion.seal, timing);
       verdict.animate(motion.title, timing);
     }
@@ -844,19 +822,26 @@ class MovingChessView {
       const card = this.#element("article", `stage-card ${stage.id}`);
       const title = this.#element("h3", "", `${stage.name} · ${stage.field}`);
       const requirement = this.#element("p", "stage-rule", `${requirements[stage.id]} ${stage.target} · 증원 ${NAMES[stage.reward]}`);
+      const summary = this.#element("div", "stage-summary");
+      const heading = this.#element("div", "");
+      heading.append(title, requirement);
+      summary.append(this.#makePiece({ side: turn, type: stage.reward }), heading);
       const meters = this.#element("div", "stage-meters");
       for (const side of ["w", "b"]) {
         const player = stage.players[side];
         const count = Math.min(player.count, stage.target);
         const text = player.opened ? "개방 완료" : `${count}/${stage.target}`;
-        meters.append(this.#element("span", player.count >= stage.target ? "ready" : "", `${SIDES[side]} ${text}`));
+        const meter = this.#element("span", player.count >= stage.target ? "ready" : "", `${SIDES[side]} ${text}`);
+        meter.dataset.side = side;
+        meter.style.setProperty("--progress", `${(player.opened ? 1 : count / stage.target) * 100}%`);
+        meters.append(meter);
       }
       const current = stage.players[turn];
       const open = this.#element("button", "control stage-open", `${SIDES[turn]} · ${stage.field} 열기`);
       open.type = "button";
       open.dataset.open = stage.id;
       open.disabled = !current.canOpen;
-      card.append(title, requirement, meters, open);
+      card.append(summary, meters, open);
       return card;
     }));
   }
@@ -900,7 +885,14 @@ class MovingChessView {
     this.#renderStages();
     this.#renderHistory();
     this.#nodes["practice-opening"].checked = this.#state.practiceMode;
-    this.#nodes["effect-previews"].hidden = !this.#state.practiceMode;
+    const previews = this.#nodes["effect-previews"];
+    previews.hidden = !this.#state.practiceMode;
+    if (!previews.hidden) {
+      for (const button of previews.querySelectorAll("[data-preview]")) {
+        const type = button.dataset.preview === "mate" ? "k" : button.dataset.preview;
+        this.#paintPiece(button.firstElementChild, { side: this.#state.turn, type });
+      }
+    }
     this.#nodes["undo-moving"].disabled = !this.#state.canUndo;
     if (this.#state.outcome) {
       this.#bannerAnimation?.cancel();
