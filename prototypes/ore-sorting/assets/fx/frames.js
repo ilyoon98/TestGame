@@ -1,0 +1,1 @@
+const PIXELFX_FRAMES = 18;
