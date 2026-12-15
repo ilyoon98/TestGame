@@ -43,24 +43,24 @@ body:has(.augment-file) { overflow-x:clip; }
 .gem img { width: 100%; height: 100%; object-fit: contain; }
 .gem--common { background: #4e6d5e; clip-path: polygon(0 14%,100% 14%,64% 60%,64% 87%,36% 87%,36% 60%); }
 .augment-options {
+  --fan-angle:8deg; --fan-drop:26px;
   display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
   gap:clamp(26px,4vw,42px); padding:22px clamp(12px,3.4vw,43px) 48px; isolation:isolate;
 }
 .augment-choice {
-  --paper-angle:0deg;
-  position:relative; display:grid; grid-template-rows:1fr auto; min-width:0; gap:22px; z-index:2;
+  position:relative; display:grid; grid-template-rows:1fr auto; min-width:0; gap:calc(14px + 2 * var(--fan-drop)); z-index:2;
 }
-.augment-choice:first-child { --paper-angle:-9deg; z-index:1; }
-.augment-choice:last-child { --paper-angle:9deg; z-index:1; }
+.augment-choice:first-child { --paper-angle:calc(-1 * var(--fan-angle)); --paper-drop:var(--fan-drop); z-index:1; }
+.augment-choice:last-child { --paper-angle:var(--fan-angle); --paper-drop:var(--fan-drop); z-index:1; }
 .augment-option {
   --accent:#536655; --wash:#e5e6db;
   display:grid; min-width:0; padding:0; text-align:left; background:transparent; border:0;
 }
 .augment-page {
   position:relative; display:grid; grid-template-rows:auto 1fr; min-width:0;
+  rotate:var(--paper-angle,0deg); translate:0 var(--paper-drop,0px);
   border:1px solid var(--accent); border-top-width:4px; background:var(--paper);
   box-shadow:2px 3px 0 #c4b790,5px 7px 12px #30433434;
-  rotate:var(--paper-angle);
 }
 .augment-page::after {
   content:""; position:absolute; top:0; right:0; width:17px; height:17px; pointer-events:none;
@@ -70,7 +70,7 @@ body:has(.augment-file) { overflow-x:clip; }
 .augment-option--malachite { --accent:#356853; --wash:#d8e8d0; }
 .augment-option--pyrite { --accent:#90602a; --wash:#f4dfaf; }
 .augment-option--calcite { --accent:#476e6a; --wash:#d6e9e3; }
-.augment-option.rare { --accent:#a86a1a; --wash:#fff0b8; }
+.augment-option.rare { --accent:#225c82; --wash:#d5e8f0; }
 .augment-choice:focus-within { z-index:3; }
 .augment-choice:has(.is-confirmed) { z-index:5; }
 .augment-option:focus-visible { outline:0; }
@@ -122,7 +122,7 @@ body:has(.augment-file) { overflow-x:clip; }
 .station-header h2,.shop-heading h2 { font-size:1.22rem; letter-spacing:-.055em; }
 .revenue-box { display:grid; justify-items:end; text-align:right; padding-right:13px; }
 .revenue-box strong { color:var(--green); font-size:1.42rem; line-height:1.17; font-variant-numeric:tabular-nums; }
-.revenue-box .coins { transform-origin:.575em 50%; }
+.revenue-box .coins { transform-origin:85% 50%; }
 #batch-revenue { min-width:3ch; text-align:right; }
 .combo-lane { position:relative; height:clamp(34px,4.7vw,57px); background:#d8dfd3; border-top:1px solid var(--line); pointer-events:none; }
 .machine { --infeed:11.1%; --belt-top:67%; position:relative; isolation:isolate; height:clamp(258px,28vw,352px); overflow:hidden; border-bottom:1px solid var(--line); background:#d8dfd3; }
@@ -183,6 +183,16 @@ body:has(.augment-file) { overflow-x:clip; }
 .line-augments > .rare { border-color:#bd9449; background:#fff0bf; color:#674326; }
 .controls { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:9px; min-height:64px; padding:10px 12px; }
 .controls > .action:only-child { margin-left:auto; }
+.odds-toggle { background:transparent; border:0; padding:8px 5px; font-size:.86rem; font-weight:750; color:var(--forest); }
+.odds-toggle::after { content:" ▾"; }
+.odds-toggle[aria-expanded="true"]::after { content:" ▴"; }
+.odds-toggle:hover,.odds-toggle[aria-expanded="true"] { background:#e1ead7; }
+.ore-odds { display:grid; grid-template-columns:100px repeat(4,minmax(0,1fr)); align-items:center; padding:8px; font-size:.83rem; text-align:center; background:#edf0e1; border-block:1px solid var(--line); font-variant-numeric:tabular-nums; }
+.ore-chance { display:flex; gap:6px; align-items:center; justify-content:center; border-left:1px solid var(--line); }
+.ore-chance .gem { width:22px; height:22px; }
+.ore-chance strong { min-width:5.5ch; text-align:right; }
+.ore-chance .increased { color:var(--green); }
+.ore-chance .increased::before { content:"↑"; }
 .action { display:inline-flex; align-items:center; justify-content:space-between; gap:15px; padding:8px 11px; min-height:42px; border:1px solid var(--ink); background:var(--sun); color:var(--ink); font-weight:750; box-shadow:2px 2px 0 var(--ink); }
 .action:hover { background:#ffcb70; }
 .action.secondary { background:var(--paper); box-shadow:none; }
@@ -279,7 +289,7 @@ body:has(.augment-file) { overflow-x:clip; }
 .shop-card-top .coins { color:#6b451f; font-size:1.2rem; font-weight:850; }
 .installed-check { color:var(--green); font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .equipment-plate { position:relative; min-height:100px; height:clamp(100px,12vw,146px); display:grid; place-items:center; background:#eae1cb; }
-.equipment-plate > img { width:min(75%,288px); object-fit:contain; transition:scale 150ms ease-out; }
+.equipment-plate > img { position:absolute; inset:5% 0; margin:auto; height:90%; width:min(75%,288px); object-fit:contain; transition:scale 150ms ease-out; }
 .shop-card-title {
   display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 13px 11px 5px;
   font-weight: 750; letter-spacing: -.055em; font-size: clamp(.91rem, 1.5vw, 1.17rem); word-break:keep-all;
@@ -292,12 +302,14 @@ body:has(.augment-file) { overflow-x:clip; }
 .shop-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border-top: 1px solid var(--line); }
 .shop-footer .action { min-width:138px; margin-left:auto; }
 .augment-option,.shop-card { position:relative; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
-.augment-page { transition:rotate 180ms ease-out, translate 160ms ease-out, box-shadow 160ms ease-out; }
+.augment-page { transition:rotate 180ms ease-out, translate 180ms ease-out, box-shadow 160ms ease-out; }
 .shop-card { transition:border-color 150ms ease-out, box-shadow 150ms ease-out; }
 @media (hover:hover) and (pointer:fine) {
   .augment-choice:has(.augment-option:hover) { z-index:4; }
   .shop-card:hover:not(:disabled) { z-index:2; }
-  .augment-option:hover .augment-page { rotate:0deg; translate:0 -7px; box-shadow:3px 10px 13px #3043343a; }
+  /* Keep the original lower edge interactive as the paper lifts. */
+  .augment-option:hover::before { content:""; position:absolute; inset:0 0 calc(-2 * var(--paper-drop,0px)); }
+  .augment-option:hover .augment-page { rotate:0deg; translate:0 -10px; box-shadow:3px 10px 13px #3043343a; }
   .shop-card:hover:not(:disabled) { border-color:#967034; box-shadow:3px 4px 0 var(--ink); }
   .shop-card:hover:not(:disabled) .equipment-plate > img { scale:1.05; }
   .shop-card:hover:not(:disabled) .shop-card-top { background:#f1ca75; }
@@ -309,7 +321,7 @@ body:has(.augment-file) { overflow-x:clip; }
   z-index:3; outline:2px solid #ad7045; outline-offset:2px;
   box-shadow:0 0 0 5px #eed5a8,4px 6px 0 #70502743;
 }
-.augment-option.is-confirmed .augment-page { rotate:0deg; translate:0 -7px; }
+.augment-option.is-confirmed .augment-page { rotate:0deg; translate:0 -10px; }
 .card-glint,.card-select { z-index:2; aspect-ratio:112 / 108; }
 .card-glint { top:23%; right:7%; width:clamp(62px,35%,90px); translate:12% -51%; }
 .card-select { top:44%; left:50%; width:min(88%,214px); translate:-50% -59%; }
@@ -360,15 +372,23 @@ body:has(.augment-file) { overflow-x:clip; }
 .augment-figure > img { width: min(63%, 192px); aspect-ratio: 3 / 2; object-fit: contain; }
 .augment-figure { min-height: clamp(120px,19vw,205px); }
 @media (max-width:1160px) {
-  .augment-options { padding-inline:38px; }
-  .augment-choice:first-child { --paper-angle:-6deg; }
-  .augment-choice:last-child { --paper-angle:6deg; }
+  .augment-options { --fan-angle:6deg; --fan-drop:22px; padding-inline:38px; }
 }
 @media (max-width:860px) {
   .masthead-inner, .app { width:calc(100% - 32px); }
+  .ore-odds { grid-template-columns:repeat(4,minmax(0,1fr)); padding:5px; }
+  .ore-odds b { grid-column:1/-1; }
+  .ore-chance:first-of-type { border:0; }
 }
 @media (max-width:620px) {
   .masthead-inner, .app { width:calc(100% - 20px); }
+  .ore-odds { font-size:.75rem; row-gap:3px; }
+  .ore-chance { display:grid; grid-template-columns:auto auto; gap:0 2px; }
+  .ore-chance .gem { width:18px; height:18px; }
+  .ore-chance strong { grid-column:1/-1; text-align:center; }
+  .controls { padding:8px 6px; gap:4px; }
+  .controls .action { font-size:.8rem; gap:4px; padding:6px; }
+  .odds-toggle { font-size:.8rem; padding:6px 2px; }
   .app { padding-top:16px; }
   .home { grid-template-columns:1fr; }
   .home-copy h1 { font-size: 3.55rem; }
@@ -376,10 +396,7 @@ body:has(.augment-file) { overflow-x:clip; }
   .home-copy p { margin: 13px 0; }
   .home-art { margin:0 8px 8px; min-height:226px; }
   .opening { margin:0 auto; }
-  .augment-options { gap:10px; padding:10px 13px 35px; }
-  .augment-choice { gap:14px; }
-  .augment-choice:first-child { --paper-angle:-3deg; }
-  .augment-choice:last-child { --paper-angle:3deg; }
+  .augment-options { --fan-angle:3deg; --fan-drop:11px; gap:10px; padding:10px 13px 35px; }
   .augment-figure { min-height:clamp(78px,25vw,122px); }
   .augment-figure > img { width:85%; }
   .augment-figure kbd { top:4px; right:12px; }
@@ -413,14 +430,78 @@ body:has(.augment-file) { overflow-x:clip; }
   .shop-card-top { height:34px; padding:4px 6px; font-size:.67rem; }
   .shop-card-top .coins { font-size:1rem; }
 }
-@media (max-width:360px) {
-  .augment-choice:first-child { --paper-angle:-2.5deg; }
-  .augment-choice:last-child { --paper-angle:2.5deg; }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior:auto !important; }
   .augment-choice.rerolled .augment-option,.reveal-stock .shop-card,.restocked .shop-card,.market-dialog[open],.market-dialog[open]::before,.market-dialog[open]::after,.market-dialog::backdrop,.card-stamp,.shop-card.is-confirmed .sold-stamp { animation:none; }
   .augment-page,.shop-card,.equipment-plate > img,.action.reroll-button { transition:none; }
   .augment-option:hover .augment-page,.augment-option.is-confirmed .augment-page { translate:none; }
   .shop-card:hover:not(:disabled) .equipment-plate > img { scale:none; }
+}
+
+/* 통별 수량과 잭팟 */
+.shop-footer small { margin-right:auto; color:var(--muted); font-size:.75rem; }
+.augment-option.legendary { --accent:#955013; --wash:#ffe39b; }
+.line-augments > .rare { background:#d7eef8; color:#225c82; border-color:#87aebf; }
+.line-augments > .legendary { background:#ffeaab; color:#80451a; border-color:#c29240; }
+.jackpot-goal { padding:4px 10px; background:#23433c; color:#ffdb86; font:bold 14px system-ui; }
+.press-combo { display:flex; justify-content:center; gap:6px; align-items:center; width:max-content; aspect-ratio:auto; bottom:4%; padding:5px 10px; font-size:clamp(15px,2.4vw,28px); color:var(--ink); }
+.press-combo .gem { height:1.1em; width:1.1em; }
+.press-combo.jackpot { background:#ffcf62; border:3px solid #6e411a; text-shadow:1px 2px #ffe9aa; color:#74330f; box-shadow:0 4px #b7722d; }
+#effect-callout { position:absolute; top:50%; translate:0 -50%; left:3%; max-width:53%; padding:3px 9px; background:var(--ink); color:#ffdc88; font-size:clamp(11px,1.5vw,18px); font-weight:800; opacity:0; }
+.machine .line-modules { position:absolute; left:4%; top:1%; max-width:54%; gap:4px; padding:3px 0 0; border-top:4px solid #436459; }
+.machine .line-modules:empty { display:none; }
+.line-module { padding:2px 3px; background:#b8cdc0; border:2px solid #57766b; box-shadow:0 3px #385449; }
+.line-module img { width:clamp(24px,3.8vw,53px); height:clamp(16px,2.6vw,37px); }
+.bin-head { font-size:.8rem; color:var(--muted); gap:8px; height:33px; }
+.bin-head h3 { color:var(--ink); }
+.bin-head .coins { color:#784e17; }
+.bin-head .coin { width:15px; height:15px; }
+.bin-equipment { max-height:32px; object-fit:contain; }
+.bin-slots { margin:5px auto; background:#dce2d3; position:relative; }
+.bin-slots i { display:block; height:8px; background:var(--gem-tint); }
+.bin-slots::after { position:absolute; content:""; inset:0; background:linear-gradient(to left,#fff9e8 2px,transparent 2px); background-size:calc(100% / var(--slots)) 100%; }
+.bin.hit { border-color:#ba7721; background:#ffebac; }
+.bin.hit .bin-slots i { background:#e3961a; }
+.bin.hit strong { color:#9b4614; }
+.bin-data { flex-wrap:wrap; gap:2px 10px; }
+.bin-data strong { font-size:1.1rem; }
+.bin-data .coins { font-size:clamp(.75rem,1.25vw,1rem); }
+.finances, .finances > div, .revenue-box { min-width:0; }
+@media(max-height:840px) and (min-width:761px) {
+  .app { padding-top:13px; }
+  .masthead-inner { min-height:41px; }
+  .machine { height:clamp(224px,34vh,284px); }
+  .machine .line-module img { max-height:24px; max-width:34px; }
+  .combo-lane { height:44px; }
+}
+@media(max-width:850px) {
+  .bin-head { gap:3px; font-size:.74rem; }
+  .bin-equipment { max-width:30px; }
+  .machine .line-module { padding:1px; }
+  .machine .line-module img { width:21px; height:16px; }
+}
+@media(max-width:680px) {
+  .bins { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .station-header h2 { display:none; }
+  .ending .closing-actions { display:grid; grid-template-columns:1fr; gap:10px; }
+  .ending .closing-actions button { width:100%; }
+  .market-dialog .shop-footer { gap:6px; }
+  .market-dialog .shop-footer small { max-width:40%; font-size:.68rem; }
+  .market-dialog .shop-footer button { font-size:.78rem; white-space:nowrap; }
+  .market-dialog .market-wallet { font-size:.8rem; overflow-wrap:anywhere; min-width:0; }
+  .shop-card-top .coins { font-size:.85rem; }
+  .augment-effect { word-break:keep-all; }
+  .jackpot-goal { font-size:12px; padding:4px 6px; }
+  .press-combo { font-size:13px; padding:4px; gap:2px; }
+  .bin-head, .bin-data { flex-wrap:wrap; gap:3px; }
+  .bin-head h3 { font-size:.76rem; }
+  .machine .line-modules { width:57%; gap:3px; }
+  .machine .line-module img { width:17px; height:12px; }
+  .line-module { border-width:1px; }
+  .overview h1 { font-size:1.3rem; }
+  .overview .finances strong { font-size:clamp(.74rem,3.1vw,1rem); }
+  .finances > div { padding:5px; }
+  .finances { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .finances .coins, .revenue-box .coins { white-space:normal; overflow-wrap:anywhere; }
+  .revenue-box .coins { font-size:1rem; }
 }

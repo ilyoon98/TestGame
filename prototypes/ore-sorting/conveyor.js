@@ -49,8 +49,6 @@ const ConveyorTimeline = (() => {
       let nextReturn = this.#startAt + TIMING.feedTicks;
       let lastLaunch = -Infinity;
       let crack = 0;
-      let previousMineral = null;
-      let streak = 0;
       const cues = [];
       for (const [eventIndex, event] of events.entries()) {
         if (event.type === "crack") {
@@ -65,14 +63,11 @@ const ConveyorTimeline = (() => {
           this.#cracks.push(crack);
           cues.push({ tick: crack, kind: "crack", event });
         } else {
-          const mineral = event.destination === "common" ? null : event.mineral;
-          streak = mineral === null ? 0 : mineral === previousMineral ? streak + 1 : 1;
-          previousMineral = mineral;
           lastLaunch = Math.max(crack + 4, lastLaunch + TIMING.saleGap);
           cues.push({ tick: lastLaunch, kind: "launch", event, launch: lastLaunch });
           const tick = lastLaunch + TIMING.flightTicks;
           saleTicks.set(eventIndex, tick);
-          cues.push({ tick, kind: "sale", event, launch: lastLaunch, streak: event.streak ?? streak });
+          cues.push({ tick, kind: "sale", event, launch: lastLaunch, level: event.count });
         }
       }
       this.#lastCrack = this.#cracks.at(-1);
@@ -80,7 +75,7 @@ const ConveyorTimeline = (() => {
       this.#rushAt = (this.#returns[0]?.crack ?? Infinity) + TIMING.feedTicks * 2;
       this.#rushEnd = this.#cues.at(-1)?.tick ?? this.#lastCrack;
       this.#speedup = Math.max(1, (this.#rushEnd - this.#rushAt) / (TIMING.fps * 4));
-      const lastCombo = this.#cues.findLast(cue => cue.streak >= 2);
+      const lastCombo = this.#cues.findLast(cue => cue.event.jackpot);
       this.#end = Math.max(
         this.#rushEnd + TIMING.tail,
         (lastCombo?.tick ?? -Infinity) + TIMING.comboTail,

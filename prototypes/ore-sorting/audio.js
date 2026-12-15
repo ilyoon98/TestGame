@@ -110,6 +110,15 @@ class SortingAudio {
     }
   }
 
+  jackpot() {
+    if (this.#context?.state !== "running") return;
+    const time = this.#context.currentTime + .005;
+    [523, 659, 784, 1047, 1568].forEach((pitch, i) => {
+      this.#tone(time + i * .066, "triangle", pitch, .31, .155);
+      this.#tone(time + i * .066, "sine", pitch * 2, .21, .055);
+    });
+  }
+
   marketLatch() {
     if (this.#context?.state !== "running") return;
     const time = this.#context.currentTime + .005;
