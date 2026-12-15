@@ -29,6 +29,7 @@
     const art = mineral === "common" ? "" : `<img src="${ASSETS}${piece}.png" alt="">`;
     return `<span class="gem gem--${mineral}" aria-hidden="true">${art}</span>`;
   }
+  const percent = chance => formatter.format(Math.round(chance * 1000) / 10) + "%";
   const key = label => `<kbd>${label}</kbd>`;
   const coin = `<img class="coin" src="${ASSETS}coin.png" alt="">`;
   const rerollIcon = '<span class="reroll-icon" aria-hidden="true">↻</span>';
@@ -38,12 +39,12 @@
 
   const toolIcon = (id, className = "") => `<img class="${className}" src="${ASSETS}${id}.png" alt="">`;
   const marketAvailable = phase => phase === "ready";
-  const selectingAugment = phase => ["opening", "buildup", "reward", "late"].includes(phase);
+  const selectingAugment = phase => ["opening", "buildup", "reward"].includes(phase);
 
   function homeView() {
     return `<section class="home">
       <div class="home-copy"><h1>광석<br>선별소</h1>
-        <p>광물을 팔아 목표 금액을 모으세요.</p>
+        <p>같은 광물 10개면 잭팟 ×50!<br>4턴마다 목표액을 제출하세요.</p>
         <button type="button" class="action" data-action="home-start">새 판 시작 ${key("Space")}</button>
       </div>
       <figure class="home-art"><img src="assets/home.png" alt="낮빛이 드는 광석 선별 작업장">
@@ -53,17 +54,14 @@
   }
 
   function augmentCard(state, aug, i) {
-    const reward = state.phase === "reward";
     return `<article class="augment-choice">
-          <button type="button" class="augment-option augment-option--${aug.mineral ?? "common"} ${aug.rare ? "rare" : ""}" data-action="augment" data-id="${aug.id}">
+          <button type="button" class="augment-option augment-option--${aug.mineral ?? "common"} ${aug.tier}" data-action="augment" data-id="${aug.id}">
             <span class="augment-page">
               <span class="augment-figure">${toolIcon(aug.art)}${key(i + 1)}</span>
               <span class="augment-info">
-                ${reward ? `<span class="augment-kind">${aug.rare ? "희귀 · " : ""}${{ link: "연계", steady: "안정", pivot: "전환" }[aug.kind]} 증강</span>` : ""}
+                <span class="augment-kind">${OreSorting.tiers[aug.tier]} 증강</span>
                 <span class="augment-title">${aug.name}</span>
                 <span class="augment-effect">${aug.effect}</span>
-                ${aug.upgrade ? `<span class="augment-upgrade">${aug.upgrade}</span>` : ""}
-                ${state.phase === "opening" ? `<span class="starter-bin effect-row">${toolIcon(aug.mineral + "-bin")} 전용 통 포함</span>` : ""}
               </span>
             </span>
           </button>
@@ -77,8 +75,8 @@
     const reward = state.phase === "reward";
     return `<section class="opening augment-file${reward ? " round-reward" : ""}">
       <div class="opening-intro">
-        ${reward ? `<p class="round-result">ROUND ${state.round} 승리 · 목표 금액 ${coinValue(state.checkpoint.goal)} 달성</p>` : ""}
-        <h1>${reward ? "라운드 증강 선택" : state.phase === "opening" ? "첫 증강 선택" : "증강 선택"}</h1>
+        ${reward ? `<p class="round-result">STAGE ${state.round} 승리 · ${coinValue(state.checkpoint.goal)} 제출</p>` : ""}
+        <h1>증강 선택</h1>
       </div>
       <div class="augment-options">
         ${state.picks.map((aug, i) => augmentCard(state, aug, i)).join("")}
@@ -87,35 +85,43 @@
   }
 
   function summaryView(state) {
-    const progress = Math.min(100, state.cash / state.goal * 100);
+    const goal = state.phase === "reward" ? OreSorting.stageGoal(state.round + 1) : state.goal;
+    const progress = Math.min(100, state.cash / goal * 100);
     return `<section class="overview" aria-label="진행 상태">
-      <div><p class="small-label">ROUND ${state.round}</p><h1>${state.turn}턴 <span>/ ${RULES.lastTurn}</span></h1></div>
+      <div><p class="small-label">${state.round > RULES.finalRound ? "∞ " : ""}STAGE ${state.round}</p><h1>${state.roundTurn}턴 <span>/ ${RULES.roundLength}</span></h1></div>
       <div class="finances">
         <div><span class="money-label">잔액</span><strong>${coinValue(state.cash, "wallet")}</strong></div>
-        <div><span class="money-label">목표 금액 · ${state.deadline}턴</span><strong>${coinValue(state.goal)}</strong><div class="progress"><i id="goal-progress" style="width:${progress}%"></i></div></div>
+        <div><span class="money-label">${state.phase === "reward" ? "다음 목표" : "목표 금액"}</span><strong>${coinValue(goal)}</strong><div class="progress"><i id="goal-progress" style="width:${progress}%"></i></div></div>
       </div>
     </section>`;
   }
 
-  function binView(mineral) {
-    const art = mineral.id === "common" ? rawGem("common") : toolIcon(mineral.id + "-bin", "bin-equipment");
-    return `<article class="bin" id="bin-${mineral.id}" style="--gem-tint:${mineral.color}">
+  function binView(mineral, installed, threshold, last) {
+    const id = mineral.id;
+    const art = installed ? toolIcon(id + "-bin", "bin-equipment") : rawGem(id);
+    const n = last?.count ?? 0;
+    return `<article class="bin ${n >= threshold ? "hit" : ""}" id="bin-${id}" style="--gem-tint:${mineral.color};--slots:${threshold}">
       <div class="bin-spark" aria-hidden="true"></div>
-      <div class="bin-head">${art}<h3>${mineral.name}</h3></div>
-      <div class="bin-data"><b id="count-${mineral.id}">0</b>${coinValue(0, "money-" + mineral.id)}</div>
+      <div class="bin-head">${art}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}</div>
+      <div class="bin-slots" aria-hidden="true"><i style="width:${Math.min(100, n / threshold * 100)}%"></i></div>
+      <div class="bin-data"><b id="count-${id}">${n}개</b><strong id="multi-${id}">×${last?.multiplier ?? 1}</strong>${coinValue(last?.revenue ?? 0, "money-" + id)}</div>
     </article>`;
   }
 
   function trafficView(state) {
-    const installed = MINERALS.filter(mineral => state.owned.some(item => item.id === mineral.id + "-bin"));
+    const last = state.phase === "ready" ? state.history.at(-1) : null;
     const modules = state.owned.filter(item => item.type !== "전용 통");
-    const augments = [state.augment, state.buildup, state.reward, state.late].filter(Boolean);
     return `<section class="station">
-      <div class="station-header"><h2>선별 라인</h2>
-        <div class="revenue-box"><span class="money-label">이번 매출</span><strong>${coinValue(0, "batch-revenue")}</strong></div>
+      <div class="station-header"><h2>선별 라인</h2><div class="jackpot-goal">★ ${state.threshold}개 JACKPOT ×50</div>
+        <div class="revenue-box"><span class="money-label">${last ? "직전 매출" : "이번 매출"}</span><strong>${coinValue(last?.revenue ?? 0, "batch-revenue")}</strong></div>
       </div>
-      <div class="combo-lane"><span id="press-combo" class="press-combo" role="img" hidden></span></div>
+      <div class="combo-lane">
+        <div id="effect-callout"></div>
+        <span id="press-combo" class="press-combo" role="img" hidden></span></div>
       <div id="machine" class="machine" data-belt-phase="loading">
+        <div class="line-modules" aria-label="설치한 설비">${modules.map(item =>
+          `<div class="line-module" id="active-${item.id}" title="${item.name} · ${item.effect}">${toolIcon(item.art ?? item.id)}<span class="sr-only">${item.name}</span></div>`
+        ).join("")}</div>
         <img class="stage-hopper" src="assets/pixel/hopper.png" alt="">
         <img class="stage-crusher" src="assets/pixel/crusher.png" alt="">
         <div id="rail" class="rail" aria-hidden="true"></div>
@@ -130,16 +136,15 @@
         <div class="machine-caption">${rawGem("rough")}<span id="ore-mode">투입</span><strong id="ore-count">0 / ${RULES.oreCount}</strong></div>
       </div>
       <div class="bins" aria-label="광물 분류통">
-        ${installed.map(mineral => binView(mineral)).join("")}
-        ${binView({ id: "common", name: "공용 배출구", color: "#6d8178" })}
+        ${state.minerals.map(m => binView(m, state.owned.some(item => item.id === m.id + "-bin"), state.threshold, last?.bins[m.id])).join("")}
       </div>
-      ${modules.length ? `<div class="line-modules" aria-label="가동 설비">${modules.map(item =>
-        `<div class="line-module" id="active-${item.id}" title="${item.name}">${toolIcon(item.art ?? item.id)}<span class="sr-only">${item.name}</span></div>`
-      ).join("")}</div>` : ""}
-      <div class="line-augments" aria-label="활성 증강">${augments.map(item =>
-        `<span data-mineral="${item.mineral ?? ""}" class="${item.rare ? "rare" : ""}" title="${item.effect}">${item.name}</span>`
+      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item =>
+        `<span id="active-${item.id}" class="${item.tier}" title="${item.effect}">${item.name}</span>`
       ).join("")}</div>
-      <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>설비 상점 ${key("S")}</button>${controlView(state)}</div>
+      <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>설비 상점 ${key("S")}</button>
+        <button type="button" class="odds-toggle" data-action="odds" aria-controls="line-odds" aria-expanded="false">확률표</button>
+        ${controlView(state)}</div>
+      <div id="line-odds" class="ore-odds" hidden>${oreOdds(state.minerals)}</div>
     </section>`;
   }
 
@@ -150,14 +155,13 @@
     return `<button type="button" class="action" data-action="start">가동 ${key("Space")}</button>`;
   }
 
-  function shopEffect(item, augment) {
-    if (item.type === "공급") return `${rawGem(item.mineral)} 비중 2 → 4`;
-    if (item.type === "전용 통") return `${coin} 5 → 7 → 9…`;
-    if (item.id === "scrap-value") return `${rawGem("common")} ${coin} 3 → 5`;
-    if (item.id === "twin-crusher") return `${rawGem("amethyst")} 2 → +1${augment === "amethyst" ? "<small>증강 매 턴</small>" : ""}`;
-    if (item.id !== "recovery") return item.effect;
-    const interval = augment === "malachite" ? 2 : 3;
-    return `${rawGem("common")} ${interval} → ${rawGem("malachite")} +1${augment === "malachite" ? "<small>증강 매 턴</small>" : ""}`;
+  function oreOdds(minerals, preview) {
+    const distribution = preview ?? minerals;
+    return `<b>${preview ? "구매 후 확률" : "등장 확률"}</b>
+      ${distribution.map((m, i) => `<span class="ore-chance">
+        ${rawGem(m.id)}<span>${m.name}</span>
+        <strong class="${preview && m.chance > minerals[i].chance ? "increased" : ""}">${percent(m.chance)}</strong>
+      </span>`).join("")}`;
   }
 
   function shopView(state, reveal) {
@@ -165,7 +169,9 @@
       <div class="shop-heading"><h2 id="market-title" class="shop-sign">설비 상점</h2>
         <strong class="market-wallet" aria-label="잔액">${coinValue(state.cash, "market-cash")}</strong>
         <button type="button" class="action secondary" data-action="close-shop" autofocus>선별 라인 ${key("Esc")}</button></div>
+      <div class="ore-odds" aria-live="polite">${oreOdds(state.minerals)}</div>
       <div class="shop-options${reveal ? " reveal-stock" : ""}">
+        ${state.offers.length ? "" : "<p>모든 설비를 설치했습니다.</p>"}
         ${state.offers.map((item, index) => {
           const installed = item.sold;
           const shortfall = installed ? 0 : Math.max(0, item.cost - state.cash);
@@ -178,11 +184,12 @@
             <span class="shop-card-top">${price}${key(index + 1)}</span>
             <span class="equipment-plate">${toolIcon(item.art ?? item.id)}${status}</span>
             <span class="shop-card-title">${item.name}</span>
-            <span class="shop-card-effect effect-row">${shopEffect(item, state.augment.id)}</span>
+            <span class="shop-card-effect effect-row">${item.effect}</span>
           </button>`;
         }).join("")}
       </div>
       <div class="shop-footer">
+        <small>설비 3개마다 다음 턴부터 가격 2배</small>
         <button type="button" class="action reroll-button" data-action="shop-reroll" ${state.canRerollShop ? "" : "disabled"}>${rerollIcon}상품 리롤 ${coinValue(state.shopRerollCost)}</button>
       </div>
     </section>`;
@@ -192,9 +199,9 @@
     if (!state.history.length) return "";
     return `<details class="history">
       <summary>가동 기록 <span>${state.history.length}턴</span></summary>
-      <div class="log-wrap"><table><thead><tr><th>턴</th><th>구매한 설비</th><th>증강</th><th>최대 묶음</th><th>매출</th></tr></thead>
+      <div class="log-wrap"><table><thead><tr><th>턴</th><th>구매한 설비</th><th>잭팟</th><th>가장 많이 모은 광물</th><th>매출</th></tr></thead>
       <tbody>${[...state.history].reverse().map(batch =>
-        `<tr><td>${batch.turn}</td><td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td><td>${batch.activations}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td><td>${batch.largestBatch}개</td><td>${money(batch.revenue)}</td></tr>`
+        `<tr><td>${batch.turn}</td><td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td><td>${batch.jackpots}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td><td>${MINERALS.filter(m => batch.bins[m.id].count === batch.largestBatch).map(m => m.name + " " + batch.largestBatch + "개 ×" + formatter.format(batch.bins[m.id].multiplier)).join(", ")}</td><td>${money(batch.revenue)}</td></tr>`
       ).join("")}</tbody></table></div>
     </details>`;
   }
@@ -202,14 +209,15 @@
   function endingView(state) {
     const success = state.phase === "complete";
     return `<section class="ending">
-      <div class="ending-icon" aria-hidden="true">${rawGem(success ? state.augment.mineral : "rough")}</div>
-      <p class="small-label">${state.augment.name} · ${state.turn}턴</p>
-      <h1>${success ? "ROUND " + state.round + " 승리" : "목표 미달"}</h1>
+      <div class="ending-icon" aria-hidden="true">${rawGem(success ? "pyrite" : "rough")}</div>
+      <p class="small-label">STAGE ${state.round} · 총 ${state.turn}턴</p>
+      <h1>${success ? "5스테이지 클리어!" : state.round > RULES.finalRound ? "무한 도전 종료" : "목표 미달"}</h1>
       <p>${success ? "목표 금액 " + money(state.checkpoint.goal) + "을 제출했어요. 남은 돈은 " + money(state.cash) + "입니다."
         : "목표 금액 " + money(state.checkpoint.goal) + "에 " + money(state.checkpoint.missing) + "이 부족했어요."}</p>
       <div class="closing-actions">
+        ${success ? '<button type="button" class="action" data-action="endless">무한 모드 계속</button>' : ""}
         <button type="button" class="action" data-action="retry">같은 시드 다시 ${key("Enter")}</button>
-        <button type="button" class="action secondary" data-action="new-seed">새 시드</button>
+        <button type="button" class="action secondary" data-action="new-seed">새 판 ${key("Space")}</button>
       </div>
     </section>${historyView(state)}`;
   }
@@ -219,6 +227,7 @@
     if (market.open && !marketAvailable(state.phase)) market.close();
     seedLabel.textContent = atHome ? "" : "시드 " + state.seed;
     const openLog = !!app.querySelector(".history[open]");
+    const showOdds = !!app.querySelector('#line-odds:not([hidden])');
     app.dataset.phase = atHome ? "home" : state.phase;
     app.dataset.turn = state.turn;
     if (atHome) {
@@ -230,6 +239,7 @@
       app.innerHTML = endingView(state);
     } else {
       app.innerHTML = summaryView(state) + trafficView(state) + historyView(state);
+      if (showOdds) setOddsVisible(true);
     }
     if (openLog && app.querySelector(".history")) app.querySelector(".history").open = true;
     if (market.open) refreshMarket(state, revealStock);
@@ -287,11 +297,31 @@
     void Promise.allSettled(animations).then(() => file.classList.remove("is-dealing"));
   }
 
+  function setOddsVisible(visible) {
+    read("line-odds").hidden = !visible;
+    app.querySelector("[data-action=odds]").setAttribute("aria-expanded", String(visible));
+  }
+
   function refreshMarket(state, reveal = false) {
     const current = document.activeElement;
     const scroll = market.querySelector(".shop")?.scrollTop ?? 0;
     market.innerHTML = shopView(state, reveal);
     market.querySelector(".shop").scrollTop = scroll;
+    const odds = market.querySelector(".ore-odds");
+    const shelf = market.querySelector(".shop-options");
+    function previewOdds() {
+      const card = shelf.querySelector(".shop-card:hover") ?? shelf.querySelector(".shop-card:focus-visible");
+      const item = state.offers.find(offer => offer.id === card?.dataset.id);
+      const id = item?.preview ? item.id : "";
+      if ((odds.dataset.preview ?? "") === id) return;
+      odds.dataset.preview = id;
+      odds.innerHTML = oreOdds(state.minerals, item?.preview);
+    }
+    for (const card of shelf.querySelectorAll(".shop-card")) {
+      for (const event of ["pointerenter", "pointerleave", "focus", "blur"]) {
+        card.addEventListener(event, previewOdds);
+      }
+    }
     if (market.open && current?.dataset.action) {
       const next = [...market.querySelectorAll("button:not(:disabled)")].find(button =>
         button.dataset.action === current.dataset.action && button.dataset.id === current.dataset.id);
@@ -325,8 +355,8 @@
 
   function showRound(state, won = false) {
     const banner = read("turn-banner");
-    banner.innerHTML = `<div class="turn-title ${won ? "round-win" : ""}"><strong>ROUND ${state.round} ${won ? "승리" : "START"}</strong>
-      ${won ? `<span>목표 금액 ${coinValue(state.checkpoint.goal)} ${state.phase === "complete" ? "제출" : "달성"}</span>` : ""}</div>`;
+    banner.innerHTML = `<div class="turn-title ${won ? "round-win" : ""}"><strong>STAGE ${state.round} ${won ? "승리" : "START"}</strong>
+      ${won ? `<span>목표 금액 ${coinValue(state.checkpoint.goal)} 제출</span>` : ""}</div>`;
     const title = banner.firstElementChild;
     const frames = motionPreference.matches
       ? [{ opacity: 0 }, { opacity: 1, offset: .24 }, { opacity: 1, offset: .74 }, { opacity: 0 }]
@@ -402,7 +432,7 @@
       const total = revenue.parentElement;
       total.getAnimations().forEach(animation => animation.cancel());
       total.animate([
-        { transform: "scale(1.46)" },
+        { transform: "scale(1.23)" },
         { transform: "scale(.96)", offset: .68 },
         { transform: "scale(1)" },
       ], { duration: 220, easing: "ease-out" });
@@ -457,29 +487,20 @@
     }
   }
 
-  function showCombo(streak, reduced, hold = false) {
-    if (streak < 2) return;
+  function showFactor(event) {
     const badge = read("press-combo");
-    badge.getAnimations().forEach(animation => animation.cancel());
+    if (!event.jackpot && badge.classList.contains("jackpot") && badge.getAnimations().length) return;
+    badge.getAnimations().forEach(a => a.cancel());
     badge.hidden = false;
-    badge.setAttribute("aria-label", "콤보 " + streak);
-    const animated = !hold && !reduced && streak <= 16;
-    badge.textContent = animated ? "" : "×" + streak + " COMBO";
-    badge.style.backgroundImage = animated ? `url("assets/fx/combo-${streak}.png")` : "";
-    badge.style.backgroundSize = animated ? (PIXELFX_FRAMES * 100) + "% 100%" : "";
-    const stableFrame = 9;
-    const held = (stableFrame / (PIXELFX_FRAMES - 1) * 100) + "%";
-    badge.style.backgroundPositionX = animated ? held : "";
-    if (hold) return;
-    const frames = animated ? [
-      { opacity: 1, backgroundPositionX: "0%", easing: `steps(${stableFrame})` },
-      { opacity: 1, backgroundPositionX: held, offset: .18 },
-      { opacity: 1, backgroundPositionX: held, offset: .88 },
-      { opacity: 0, backgroundPositionX: held },
-    ] : [{ opacity: 1 }, { opacity: 1, offset: .88 }, { opacity: 0 }];
-    const duration = (TIMING.comboTail - 8) / TIMING.fps * 1000 / (reduced ? 1.8 : 1);
-    badge.animate(frames, { duration }).onfinish = () => {
-      if (badge.getAnimations().length === 0) badge.hidden = true;
+    badge.classList.toggle("jackpot", event.jackpot);
+    badge.innerHTML = rawGem(event.mineral) + (event.jackpot ? "JACKPOT!" : event.count + "개") + " ×" + formatter.format(event.multiplier);
+    badge.setAttribute("aria-label", OreSorting.mineralById[event.mineral].name + " " + badge.textContent);
+    const frames = motionPreference.matches ? [{ opacity: 1 }, { opacity: 1 }] : [
+      { opacity: 1, transform: "scale(.83)" }, { opacity: 1, transform: "scale(1.1)", offset: .13 },
+      { opacity: 1, transform: "scale(1)", offset: .29 }, { opacity: 1, offset: .83 }, { opacity: 0 },
+    ];
+    badge.animate(frames, { duration: event.jackpot ? 1450 : 860 }).onfinish = () => {
+      if (!badge.getAnimations().length) badge.hidden = true;
     };
   }
 
@@ -515,31 +536,42 @@
     payout.animate(frames, { duration: reduced ? 400 : 520, easing: "ease-out" }).onfinish = () => payout.remove();
   }
 
-  function showSale(event, streak, recent) {
+  function showSale(event, recent, threshold) {
     const revenue = read("batch-revenue");
     if (recent && !motionPreference.matches) flyRevenue(revenue, event);
     else updateRevenue(revenue, event.totalRevenue, recent ? rewardCoinCount(event.price) : 0);
-    read("count-" + event.destination).textContent = event.count;
-    read("money-" + event.destination).textContent = formatter.format(event.bucketRevenue);
+    for (const [id, value] of Object.entries(event.updated)) {
+      const bin = read("bin-" + id);
+      bin.classList.toggle("hit", value.count >= threshold);
+      bin.querySelector(".bin-slots i").style.width = Math.min(100, value.count / threshold * 100) + "%";
+      read("base-" + id).textContent = formatter.format(value.price);
+      read("count-" + id).textContent = value.count + "개";
+      read("multi-" + id).textContent = "×" + formatter.format(value.multiplier);
+      read("money-" + id).textContent = formatter.format(value.revenue);
+    }
     if (!recent) return;
-    const bin = read("bin-" + event.destination);
-    showLanding(bin, event, streak);
-    const moduleId = event.source === "쌍결정 분쇄기" ? "twin-crusher" :
-      event.source.includes("회수") ? "recovery" : event.destination === "common" ? "scrap-value" : "";
-    const module = read("active-" + moduleId);
-    if (module && !motionPreference.matches) {
-      module.getAnimations().forEach(animation => animation.cancel());
-      module.animate([{ backgroundColor: "#f4ca72" }, { backgroundColor: "#dce9d9" }], { duration: 280 });
+    showLanding(read("bin-" + event.destination), event, event.count);
+    if (event.effects.length) {
+      const names = [];
+      for (const id of new Set(event.effects)) {
+        const active = read("active-" + id);
+        if (!active) continue;
+        names.push(active.textContent);
+        if (!motionPreference.matches) active.animate([{ backgroundColor: "#ffbf3d", scale: 1.12 }, { scale: 1 }], { duration: 440 });
+      }
+      const callout = read("effect-callout");
+      callout.getAnimations().forEach(a => a.cancel());
+      callout.textContent = names.join(" + ") + (event.returned ? " ↶ " + event.returned : event.source !== "원석" ? " +1" : "");
+      callout.animate([{ opacity: 1 }, { opacity: 1, offset: .76 }, { opacity: 0 }], { duration: 1050 });
     }
   }
 
   function flightFor(station, machine, event, launchTick) {
-    const recovery = event.source.includes("회수");
-    const source = recovery ? read("bin-common").getBoundingClientRect() : machine.getBoundingClientRect();
+    const source = machine.getBoundingClientRect();
     const destination = read("bin-" + event.destination).getBoundingClientRect();
     const bounds = station.getBoundingClientRect();
-    const x = source.left + source.width * (recovery ? .5 : TIMING.crusher) - bounds.left;
-    const y = source.top + source.height * (recovery ? .25 : .66) - bounds.top;
+    const x = source.left + source.width * TIMING.crusher - bounds.left;
+    const y = source.top + source.height * .66 - bounds.top;
     const dx = destination.left + destination.width * .5 - bounds.left - x;
     const dy = destination.top + destination.height * .22 - bounds.top - y;
     const gem = document.createElement("span");
@@ -557,8 +589,7 @@
     if (!events) return;
     const timeline = new BatchTimeline(events);
     if (!motionPreference.matches) {
-      const combos = timeline.cues.filter(cue => cue.streak >= 2 && cue.streak <= 16).map(cue => "combo-" + cue.streak);
-      for (const id of new Set(["press-break", "coin-pop", "coin-flight", ...combos])) {
+      for (const id of ["press-break", "coin-pop", "coin-flight"]) {
         const image = new Image();
         image.src = "assets/fx/" + id + ".png";
         void image.decode().catch(() => {});
@@ -581,7 +612,7 @@
     const returnSignal = read("return-signal");
     const flights = new Map();
     const reduced = motionPreference.matches;
-    const { seed, turn } = run.snapshot();
+    const { seed, turn, threshold } = run.snapshot();
     const rockArt = index => ASSETS + "ore-" + ((seed + (index - 1) * 3 + turn) % 5) + ".png";
     function createRock(returning = false) {
       const rock = document.createElement("img");
@@ -622,9 +653,9 @@
       render(true);
       if (state.phase === "reward" || state.phase === "complete") showRound(state, true);
       announcement.textContent = "정산 완료. 매출 " + money(result.revenue) + "."
-        + (result.capped ? " 자수정 연쇄 999콤보 정산." : "")
+        + (result.capped ? " 자수정 999개 정산." : "")
         + (state.phase === "ready" ? " " + state.turn + "턴 가동 준비." : "")
-        + (state.phase === "buildup" || state.phase === "late" ? " 증강을 선택하세요." : "")
+        + (state.phase === "buildup" ? " 증강을 선택하세요." : "")
         + (state.phase === "reward" ? " 라운드 승리. 증강을 선택하세요." : "");
     }
 
@@ -687,6 +718,7 @@
       const fastSales = new Map();
       let lastFastSale;
       let lastNormalCombo;
+      let jackpot;
       while (timeline.cues[cueIndex]?.tick <= tick) {
         const cue = timeline.cues[cueIndex++];
         const age = tick - cue.tick;
@@ -706,14 +738,15 @@
           flights.get(cue.launch)?.gem.remove();
           flights.delete(cue.launch);
           refeedStarted ||= cue.event.returned > 0;
+          if (cue.event.jackpot && !document.hidden) jackpot = cue.event;
           if (frame.fast) {
             fastSales.set(cue.event.destination, cue);
             lastFastSale = cue;
           } else {
             const recent = !document.hidden && age < TIMING.saleGap * 3;
-            showSale(cue.event, cue.streak, recent);
-            if (recent && cue.streak >= 2) lastNormalCombo = cue;
-            audio.land(cue.streak, audible);
+            showSale(cue.event, recent, threshold);
+            if (recent && cue.level >= 3) lastNormalCombo = cue;
+            audio.land(cue.level, audible);
           }
         }
       }
@@ -723,15 +756,18 @@
         oreCount.textContent = cracks > RULES.oreCount
           ? formatter.format(cracks - RULES.oreCount) : cracks + " / " + RULES.oreCount;
       }
-      const capped = lastFastSale?.streak === RULES.refeedLimit;
-      for (const cue of fastSales.values()) {
-        showSale(cue.event, cue.streak, capped && cue === lastFastSale && !document.hidden);
+      const capped = lastFastSale?.event.capped;
+      for (const cue of [...fastSales.values()].sort((a,b) => a.tick - b.tick)) {
+        showSale(cue.event, capped && cue === lastFastSale && !document.hidden, threshold);
       }
       const combo = lastFastSale ?? lastNormalCombo;
-      if (combo) showCombo(combo.streak, reduced, frame.fast);
+      if (jackpot) {
+        audio.jackpot();
+        showFactor(jackpot);
+      } else if (combo && (!frame.fast || capped || combo.event.count % 5 === 0)) showFactor(combo.event);
       if (capped) {
         machine.dataset.capped = "true";
-        announcement.textContent = "999콤보. 자수정 연쇄를 정산합니다.";
+        announcement.textContent = "자수정 999개. 연쇄를 정산합니다.";
       }
       const status = machine.dataset.capped === "true" ? "정산 중"
         : refeedStarted ? (frame.fast ? "고속 재생" : "재투입") : "";
@@ -778,6 +814,10 @@
       });
     } else if (action === "augment-reroll") {
       rerollAugment(Number(id));
+    } else if (action === "odds") {
+      const table = read("line-odds");
+      setOddsVisible(table.hidden);
+      if (!table.hidden) table.scrollIntoView({ block: "nearest" });
     } else if (action === "shop" && marketAvailable(run.snapshot().phase) && !market.open) {
       refreshMarket(run.snapshot(), true);
       audio.beginBatch();
@@ -794,6 +834,8 @@
       void startSorting();
     } else if (action === "skip") {
       skipRequested = true;
+    } else if (action === "endless" && run.continueEndless()) {
+      render(true);
     } else if (action === "retry" || action === "new-seed") {
       run = new OreSortingRun(action === "retry" ? run.snapshot().seed : newSeed());
       render(true);
@@ -894,6 +936,11 @@
       return;
     }
     const state = run.snapshot();
+    if (event.code === "Space" && ["complete", "failed"].includes(state.phase)) {
+      event.preventDefault();
+      dispatch("new-seed");
+      return;
+    }
     if (event.key.toLowerCase() === "s" && marketAvailable(state.phase)) {
       event.preventDefault();
       dispatch(market.open ? "close-shop" : "shop");
