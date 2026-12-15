@@ -11,10 +11,13 @@ const load = path => import(pathToFileURL(join(upstream, path)).href);
 const { loadEffect, renderFrames } = await load("tools/lib/fxlib.mjs");
 const { encodePNG } = await load("tools/lib/png.mjs");
 const count = 18;
+const gold = ["#75411b", "#b05d1b", "#e48d22", "#ffbc32", "#ffdf66", "#fff3a6", "#ffffff"];
 const palette = ["#1d1424", "#38234e", "#553577", "#7952a3", "#ae80ce", "#d4a9f0", "#edcef7", "#fff8ed"];
 
 mkdirSync(out, { recursive: true });
 copyFileSync(join(upstream, "LICENSE"), join(out, "LICENSE.txt"));
+
+copyFileSync(join(upstream, "NOTICE.md"), join(out, "NOTICE.md"));
 
 async function strip(name, id, crop, span, options = {}) {
   const effect = await loadEffect(id);
@@ -34,6 +37,16 @@ async function strip(name, id, crop, span, options = {}) {
   writeFileSync(join(out, name + ".png"), encodePNG(width * count, height, pixels));
 }
 
+await strip("spark", "impacts/hit-spark", [0, 0, 136, 80], [0, .49], { palette: gold });
+await strip("dust", "impacts/heavy-landing", [0, 0, 176, 80], [0, 1.18], {
+  palette: ["#35403f", "#677971", "#91a092", "#b0bdab", "#d2d8bf", "#f3e4be", "#fff6de"],
+  stone: "#606459",
+});
+await strip("sunburst", "holy/sunburst", [0, 0, 128, 128], [0, 3.94]);
+await strip("confetti", "ui/confetti", [0, 0, 200, 140], [0, 3.1], {
+  palette: ["#e88651", "#ffb039", "#ffe073", "#58bd86", "#76d6d7", "#815899", "#cf8abc"],
+});
+await strip("jackpot", "explosions/firework-burst", [0, 0, 240, 248], [.54, 2.65], { palette: gold });
 await strip("press-break", "nature/boulder", [91, 45, 120, 70], [.48, 1.13], {
   palette: ["#313331", "#464846", "#5f6057", "#77776a", "#929181", "#aaa796", "#c3baa3", "#e2d4bc"],
 });

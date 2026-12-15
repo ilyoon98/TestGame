@@ -22,6 +22,7 @@
   let augmentExchange = false;
   let stockExchange = false;
   let marketExit;
+  const pendingInstallations = new Set();
 
   const read = id => document.getElementById(id);
   function rawGem(mineral) {
@@ -43,12 +44,14 @@
 
   function homeView() {
     return `<section class="home">
-      <div class="home-copy"><h1>광석<br>선별소</h1>
-        <p>같은 광물 10개면 잭팟 ×50!<br>4턴마다 목표액을 제출하세요.</p>
-        <button type="button" class="action" data-action="home-start">새 판 시작 ${key("Space")}</button>
+      <div class="home-copy">
+        <div class="home-minerals" aria-hidden="true">${MINERALS.map(mineral => rawGem(mineral.id)).join("")}</div>
+        <h1><span>광석</span><br>선별소</h1>
+        <p>같은 광물 10개면 <b>잭팟 ×50!</b><br>4턴마다 목표액을 제출하세요.</p>
+        <button type="button" class="action engage" data-action="home-start">새 판 시작 ${key("Space")}</button>
       </div>
       <figure class="home-art"><img src="assets/home.png" alt="낮빛이 드는 광석 선별 작업장">
-        <div class="home-minerals" aria-hidden="true">${MINERALS.map(mineral => rawGem(mineral.id)).join("")}</div>
+        <span class="workshop-light" aria-hidden="true"></span>
       </figure>
     </section>`;
   }
@@ -59,7 +62,7 @@
             <span class="augment-page">
               <span class="augment-figure">${toolIcon(aug.art)}${key(i + 1)}</span>
               <span class="augment-info">
-                <span class="augment-kind">${OreSorting.tiers[aug.tier]} 증강</span>
+                <span class="augment-kind"><span aria-hidden="true">${{normal:"◆",rare:"◆◆",legendary:"◆◆◆"}[aug.tier]}</span> ${OreSorting.tiers[aug.tier]}</span>
                 <span class="augment-title">${aug.name}</span>
                 <span class="augment-effect">${aug.effect}</span>
               </span>
@@ -96,21 +99,38 @@
     </section>`;
   }
 
+  function binLevel(count, threshold) {
+    if (count >= threshold) return 4;
+    if (count >= threshold - 2) return 3;
+    if (count >= 3) return 2;
+    return count ? 1 : 0;
+  }
+
   function binView(mineral, installed, threshold, last) {
     const id = mineral.id;
-    const art = installed ? toolIcon(id + "-bin", "bin-equipment") : rawGem(id);
     const n = last?.count ?? 0;
-    return `<article class="bin ${n >= threshold ? "hit" : ""}" id="bin-${id}" style="--gem-tint:${mineral.color};--slots:${threshold}">
+    const level = binLevel(n, threshold);
+    return `<article class="bin ${n >= threshold ? "hit" : ""} ${installed ? "upgraded" : ""}" id="bin-${id}" style="--gem-tint:${mineral.color};--slots:${threshold}">
+      <div class="bin-pocket" aria-hidden="true">
+        <img class="bin-tray" src="${ASSETS}bins/${id}-${level}.png" data-level="${level}" alt="">
+      </div>
       <div class="bin-spark" aria-hidden="true"></div>
-      <div class="bin-head">${art}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}</div>
+      <div class="bin-head">${rawGem(id)}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}</div>
       <div class="bin-slots" aria-hidden="true"><i style="width:${Math.min(100, n / threshold * 100)}%"></i></div>
       <div class="bin-data"><b id="count-${id}">${n}개</b><strong id="multi-${id}">×${last?.multiplier ?? 1}</strong>${coinValue(last?.revenue ?? 0, "money-" + id)}</div>
     </article>`;
   }
 
+  function ownedIcon(item, installed, ready) {
+    const label = installed ? `<span class="sr-only">${item.name}</span>` : item.name;
+    return `<button type="button" class="owned-icon ${installed ? "line-module" : item.tier}"
+      id="active-${item.id}" aria-description="${item.effect}" ${ready ? "" : "disabled"}>
+      ${toolIcon(item.art ?? item.id)}${label}</button>`;
+  }
+
   function trafficView(state) {
     const last = state.phase === "ready" ? state.history.at(-1) : null;
-    const modules = state.owned.filter(item => item.type !== "전용 통");
+    const ready = marketAvailable(state.phase);
     return `<section class="station">
       <div class="station-header"><h2>선별 라인</h2><div class="jackpot-goal">★ ${state.threshold}개 JACKPOT ×50</div>
         <div class="revenue-box"><span class="money-label">${last ? "직전 매출" : "이번 매출"}</span><strong>${coinValue(last?.revenue ?? 0, "batch-revenue")}</strong></div>
@@ -119,12 +139,11 @@
         <div id="effect-callout"></div>
         <span id="press-combo" class="press-combo" role="img" hidden></span></div>
       <div id="machine" class="machine" data-belt-phase="loading">
-        <div class="line-modules" aria-label="설치한 설비">${modules.map(item =>
-          `<div class="line-module" id="active-${item.id}" title="${item.name} · ${item.effect}">${toolIcon(item.art ?? item.id)}<span class="sr-only">${item.name}</span></div>`
-        ).join("")}</div>
+        <div class="line-modules" aria-label="설치한 설비">${state.owned.map(item => ownedIcon(item, true, ready)).join("")}</div>
         <img class="stage-hopper" src="assets/pixel/hopper.png" alt="">
+        <div class="press-drive">${toolIcon("flywheel")}</div>
         <img class="stage-crusher" src="assets/pixel/crusher.png" alt="">
-        <div id="rail" class="rail" aria-hidden="true"></div>
+        <div id="rail" class="rail" aria-hidden="true">${toolIcon("roller")}${toolIcon("roller")}</div>
         <div class="press-chamber" aria-hidden="true">
           <span class="piston-rod"></span>
           <img class="stage-piston" src="assets/pixel/piston.png" alt="">
@@ -133,15 +152,15 @@
         <div id="fracture" class="fracture" aria-hidden="true" hidden><img alt="" class="shard-left"><img alt="" class="shard-right"><span class="revealed"></span></div>
         <div id="press-feedback" class="press-feedback"></div>
         <span id="return-signal" class="return-signal" hidden></span>
+        <span class="return-route" aria-hidden="true"></span>
         <div class="machine-caption">${rawGem("rough")}<span id="ore-mode">투입</span><strong id="ore-count">0 / ${RULES.oreCount}</strong></div>
       </div>
       <div class="bins" aria-label="광물 분류통">
         ${state.minerals.map(m => binView(m, state.owned.some(item => item.id === m.id + "-bin"), state.threshold, last?.bins[m.id])).join("")}
       </div>
-      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item =>
-        `<span id="active-${item.id}" class="${item.tier}" title="${item.effect}">${item.name}</span>`
-      ).join("")}</div>
-      <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>설비 상점 ${key("S")}</button>
+      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item => ownedIcon(item, false, ready)).join("")}</div>
+      <div id="owned-detail" role="tooltip" hidden></div>
+      <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>${toolIcon("shop","sign-icon")}설비 상점 ${key("S")}</button>
         <button type="button" class="odds-toggle" data-action="odds" aria-controls="line-odds" aria-expanded="false">확률표</button>
         ${controlView(state)}</div>
       <div id="line-odds" class="ore-odds" hidden>${oreOdds(state.minerals)}</div>
@@ -152,7 +171,7 @@
     if (state.phase === "sorting") {
       return `<button type="button" class="action secondary" data-action="skip">연출 건너뛰기 ${key("Space")}</button>`;
     }
-    return `<button type="button" class="action" data-action="start">가동 ${key("Space")}</button>`;
+    return `<button type="button" class="action engage" data-action="start">가동 ${key("Space")}</button>`;
   }
 
   function oreOdds(minerals, preview) {
@@ -166,7 +185,7 @@
 
   function shopView(state, reveal) {
     return `<section class="shop">
-      <div class="shop-heading"><h2 id="market-title" class="shop-sign">설비 상점</h2>
+      <div class="shop-heading"><h2 id="market-title" class="shop-sign">${toolIcon("shop","sign-icon")}설비 상점</h2>
         <strong class="market-wallet" aria-label="잔액">${coinValue(state.cash, "market-cash")}</strong>
         <button type="button" class="action secondary" data-action="close-shop" autofocus>선별 라인 ${key("Esc")}</button></div>
       <div class="ore-odds" aria-live="polite">${oreOdds(state.minerals)}</div>
@@ -182,7 +201,7 @@
           return `<button type="button" class="shop-card ${installed ? "purchased" : ""}" style="--slot:${index}"
               data-action="buy" data-id="${item.id}" title="${item.effect}" ${disabled ? "disabled" : ""}>
             <span class="shop-card-top">${price}${key(index + 1)}</span>
-            <span class="equipment-plate">${toolIcon(item.art ?? item.id)}${status}</span>
+            <span class="equipment-plate">${toolIcon(item.id)}${status}</span>
             <span class="shop-card-title">${item.name}</span>
             <span class="shop-card-effect effect-row">${item.effect}</span>
           </button>`;
@@ -209,11 +228,13 @@
   function endingView(state) {
     const success = state.phase === "complete";
     return `<section class="ending">
-      <div class="ending-icon" aria-hidden="true">${rawGem(success ? "pyrite" : "rough")}</div>
+      <div class="ending-icon" aria-hidden="true">${toolIcon(success ? "trophy" : "breakdown")}</div>
       <p class="small-label">STAGE ${state.round} · 총 ${state.turn}턴</p>
       <h1>${success ? "5스테이지 클리어!" : state.round > RULES.finalRound ? "무한 도전 종료" : "목표 미달"}</h1>
-      <p>${success ? "목표 금액 " + money(state.checkpoint.goal) + "을 제출했어요. 남은 돈은 " + money(state.cash) + "입니다."
-        : "목표 금액 " + money(state.checkpoint.goal) + "에 " + money(state.checkpoint.missing) + "이 부족했어요."}</p>
+      <div class="final-totals">
+        <div>${success ? "제출 완료" : "목표 금액"}${coinValue(state.checkpoint.goal)}</div>
+        <div>${success ? "남은 잔액" : "부족한 금액"}${coinValue(success ? state.cash : state.checkpoint.missing)}</div>
+      </div>
       <div class="closing-actions">
         ${success ? '<button type="button" class="action" data-action="endless">무한 모드 계속</button>' : ""}
         <button type="button" class="action" data-action="retry">같은 시드 다시 ${key("Enter")}</button>
@@ -237,6 +258,11 @@
       dealAugmentSheets(app.querySelector(".augment-file"), state.phase === "reward");
     } else if (state.phase === "complete" || state.phase === "failed") {
       app.innerHTML = endingView(state);
+      if (!motionPreference.matches && state.phase === "complete") {
+        const icon = app.querySelector(".ending-icon");
+        playPixelFx(icon, "sunburst", "trophy-light", 2700);
+        playPixelFx(icon, "confetti", "prize-rain", 2100);
+      }
     } else {
       app.innerHTML = summaryView(state) + trafficView(state) + historyView(state);
       if (showOdds) setOddsVisible(true);
@@ -353,6 +379,24 @@
     market.classList.remove("leaving");
   }
 
+  function revealInstallations() {
+    // Purchases have already settled. Give each new module its own latch on return.
+    let delay = 0;
+    for (const id of pendingInstallations) {
+      const module = read("active-" + id);
+      if (!module || motionPreference.matches) continue;
+      module.animate([
+        { opacity: 0, transform: "translateY(-16px)" },
+        { opacity: 1, transform: "translateY(3px)", backgroundColor: "#ffcf6b", offset: .38 },
+        { transform: "translateY(-2px)", offset: .6 },
+        { transform: "none" },
+      ], { duration: 460, delay, fill: "backwards" });
+      playPixelFx(module, "card-select", "module-snap", 390, { delay: delay + 140 });
+      delay += 60;
+    }
+    pendingInstallations.clear();
+  }
+
   function showRound(state, won = false) {
     const banner = read("turn-banner");
     banner.innerHTML = `<div class="turn-title ${won ? "round-win" : ""}"><strong>STAGE ${state.round} ${won ? "승리" : "START"}</strong>
@@ -366,6 +410,11 @@
         { transform: "translateX(0)", opacity: 1, offset: .79 },
         { transform: "translateX(10vw)", opacity: 0 },
       ];
+    if (won) {
+      const result = app.querySelector(".round-result");
+      result?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 130, delay: 1020, fill: "backwards" });
+      if (!motionPreference.matches) playPixelFx(banner, "confetti", "stage-confetti", 820, { delay: 330 });
+    }
     title.animate(frames, { duration: won ? 1150 : 930 }).onfinish = () => title.remove();
   }
 
@@ -377,7 +426,7 @@
     sprite.style.backgroundSize = (PIXELFX_FRAMES * 100) + "% 100%";
     parent.append(sprite);
     sprite.animate([{ backgroundPositionX: "0%" }, { backgroundPositionX: "100%" }], {
-      duration, delay, easing: `steps(${PIXELFX_FRAMES - 1})`,
+      duration, delay, easing: `steps(${PIXELFX_FRAMES - 1})`, fill: "backwards",
     }).onfinish = () => {
       sprite.remove();
       finished?.();
@@ -447,27 +496,26 @@
 
   function flyRevenue(revenue, event) {
     const station = revenue.closest(".station");
-    const origin = read("press-feedback").getBoundingClientRect();
     const target = revenue.parentElement.querySelector(".coin").getBoundingClientRect();
     const bounds = station.getBoundingClientRect();
     const press = station.querySelector(".stage-crusher").getBoundingClientRect();
-    const combo = read("press-combo").getBoundingClientRect();
-    const startX = origin.left - 32;
-    const startY = origin.top - 12;
+    // Leave the left side free for the receipt and the middle clear for the piston.
+    const startX = press.left + press.width * .79;
+    const startY = press.top + press.height * .52;
     const dx = target.left + target.width / 2 - startX;
     const dy = target.top + target.height / 2 - startY;
-    const rightOfPress = Math.min(bounds.right - 8, Math.max(press.right, combo.right) + 19) - startX;
+    const rightOfPress = Math.min(dx, Math.max(press.right + 20 - startX, dx - 13));
     const atPressTop = press.top + 6 - startY;
     const flight = document.createElement("span");
     flight.className = "revenue-flight";
-    flight.style.left = (startX - bounds.left) + "px";
-    flight.style.top = (startY - bounds.top) + "px";
+    flight.style.left = (startX - bounds.left - station.clientLeft) + "px";
+    flight.style.top = (startY - bounds.top - station.clientTop) + "px";
     station.append(flight);
     const count = rewardCoinCount(event.price);
     const duration = 350;
     for (let i = 0; i < count; i++) {
       const order = i / (count - 1);
-      const spread = (order - .5) * (38 + Math.min(42, count * 2));
+      const spread = (order - .5) * Math.min(38 + count * 2, Math.max(18, dx));
       const rise = 10 + (i % 5) * 5;
       const delay = Math.round(order * Math.min(108, count * 20));
       const coin = playPixelFx(flight, "coin-flight", "revenue-coin", duration, {
@@ -479,9 +527,9 @@
       });
       coin.animate([
         { opacity: 0, transform: "scale(.52)", offset: 0 },
-        { opacity: 1, transform: `translate(${spread}px, ${-rise}px) scale(1.08)`, offset: .26 },
+        { opacity: 1, transform: `translate(${dx*.38 + spread}px, ${-rise}px) scale(1.08)`, offset: .26 },
         { opacity: 1, transform: `translate(${rightOfPress + spread * .1}px, ${atPressTop + rise * .15}px)`, offset: .6 },
-        { opacity: 1, transform: `translate(${rightOfPress}px, ${dy + 10}px) scale(.8)`, offset: .84 },
+        { opacity: 1, transform: `translate(${dx}px, ${dy + 26}px) scale(.8)`, offset: .84 },
         { opacity: .86, transform: `translate(${dx}px, ${dy}px) scale(.54)`, offset: 1 },
       ], { duration, delay, fill: "both", easing: "ease-in" });
     }
@@ -489,17 +537,22 @@
 
   function showFactor(event) {
     const badge = read("press-combo");
-    if (!event.jackpot && badge.classList.contains("jackpot") && badge.getAnimations().length) return;
+    const milestone = event.jackpot || event.capped;
+    if (!milestone && badge.classList.contains("jackpot") && badge.getAnimations().length) return;
     badge.getAnimations().forEach(a => a.cancel());
     badge.hidden = false;
-    badge.classList.toggle("jackpot", event.jackpot);
+    badge.classList.toggle("jackpot", milestone);
+    badge.classList.toggle("limit-reached", event.capped);
     badge.innerHTML = rawGem(event.mineral) + (event.jackpot ? "JACKPOT!" : event.count + "개") + " ×" + formatter.format(event.multiplier);
     badge.setAttribute("aria-label", OreSorting.mineralById[event.mineral].name + " " + badge.textContent);
+    if (milestone && !motionPreference.matches) {
+      playPixelFx(badge.parentElement, "jackpot", "jackpot-burst", 940);
+    }
     const frames = motionPreference.matches ? [{ opacity: 1 }, { opacity: 1 }] : [
       { opacity: 1, transform: "scale(.83)" }, { opacity: 1, transform: "scale(1.1)", offset: .13 },
       { opacity: 1, transform: "scale(1)", offset: .29 }, { opacity: 1, offset: .83 }, { opacity: 0 },
     ];
-    badge.animate(frames, { duration: event.jackpot ? 1450 : 860 }).onfinish = () => {
+    badge.animate(frames, { duration: milestone ? 1450 : 860 }).onfinish = () => {
       if (!badge.getAnimations().length) badge.hidden = true;
     };
   }
@@ -514,15 +567,28 @@
 
     if (!reduced) {
       playPixelFx(feedback, "coin-pop", "coin-pop-fx", 295);
+      const tray = bin.querySelector(".bin-tray");
+      tray.getAnimations().forEach(a => a.cancel());
+      tray.animate([
+        { transform: "translateY(3px) scale(1.08,.87)" },
+        { transform: "translateY(-4px) scale(.94,1.1)", offset: .35 },
+        { transform: "none" },
+      ], { duration: 240, easing: "ease-out" });
+      if (event.jackpot) playPixelFx(bin.querySelector(".bin-pocket"), "card-select", "tray-reward", 700);
       spark.animate([
         { transform: "scale(.58)", opacity: Math.min(1, .67 + boost * .052) },
         { transform: `scale(${1.04 + boost * .115})`, opacity: 0 },
       ], { duration: 290 + boost * 18, easing: "ease-out" });
     }
 
-    feedback.querySelector(".landing-coins")?.remove();
+    // A low-value sale can follow the jackpot by one tenth of a second.
+    // Keep the bigger receipt legible for its whole flight.
+    const previous = feedback.querySelector(".landing-coins");
+    if (!event.jackpot && previous?.classList.contains("big-win")) return;
+    previous?.remove();
     const payout = document.createElement("span");
     payout.className = "landing-coins";
+    payout.classList.toggle("big-win", event.jackpot);
     payout.setAttribute("aria-hidden", "true");
     payout.innerHTML = coinValue(event.price, "", "+");
     feedback.append(payout);
@@ -533,7 +599,7 @@
       { transform: `translateY(-${distance + 10}px) scale(1)`, opacity: 1, offset: .68 },
       { transform: `translateY(-${distance + 17}px) scale(1)`, opacity: 0 },
     ];
-    payout.animate(frames, { duration: reduced ? 400 : 520, easing: "ease-out" }).onfinish = () => payout.remove();
+    payout.animate(frames, { duration: event.jackpot ? 900 : reduced ? 400 : 520, easing: "ease-out" }).onfinish = () => payout.remove();
   }
 
   function showSale(event, recent, threshold) {
@@ -543,6 +609,13 @@
     for (const [id, value] of Object.entries(event.updated)) {
       const bin = read("bin-" + id);
       bin.classList.toggle("hit", value.count >= threshold);
+      bin.classList.toggle("near", value.count === threshold - 1);
+      const tray = bin.querySelector(".bin-tray");
+      const level = binLevel(value.count, threshold);
+      if (level !== Number(tray.dataset.level)) {
+        tray.dataset.level = level;
+        tray.src = ASSETS + "bins/" + id + "-" + level + ".png";
+      }
       bin.querySelector(".bin-slots i").style.width = Math.min(100, value.count / threshold * 100) + "%";
       read("base-" + id).textContent = formatter.format(value.price);
       read("count-" + id).textContent = value.count + "개";
@@ -551,34 +624,38 @@
     }
     if (!recent) return;
     showLanding(read("bin-" + event.destination), event, event.count);
-    if (event.effects.length) {
+    if (event.effects.length || event.returned) {
       const names = [];
+      const icons = [];
       for (const id of new Set(event.effects)) {
         const active = read("active-" + id);
         if (!active) continue;
-        names.push(active.textContent);
+        names.push(active.textContent.trim());
+        icons.push(active.querySelector("img").cloneNode());
+        active.getAnimations().forEach(a => a.cancel());
         if (!motionPreference.matches) active.animate([{ backgroundColor: "#ffbf3d", scale: 1.12 }, { scale: 1 }], { duration: 440 });
       }
       const callout = read("effect-callout");
       callout.getAnimations().forEach(a => a.cancel());
-      callout.textContent = names.join(" + ") + (event.returned ? " ↶ " + event.returned : event.source !== "원석" ? " +1" : "");
+      const extra = event.returned ? " ↶ 재투입 " + event.returned : event.source !== "원석" ? " +1" : "";
+      callout.replaceChildren(...icons.slice(0, 3), names.join(" + ") + extra);
       callout.animate([{ opacity: 1 }, { opacity: 1, offset: .76 }, { opacity: 0 }], { duration: 1050 });
     }
   }
 
   function flightFor(station, machine, event, launchTick) {
     const source = machine.getBoundingClientRect();
-    const destination = read("bin-" + event.destination).getBoundingClientRect();
+    const destination = read("bin-" + event.destination).querySelector(".bin-pocket").getBoundingClientRect();
     const bounds = station.getBoundingClientRect();
     const x = source.left + source.width * TIMING.crusher - bounds.left;
     const y = source.top + source.height * .66 - bounds.top;
     const dx = destination.left + destination.width * .5 - bounds.left - x;
-    const dy = destination.top + destination.height * .22 - bounds.top - y;
+    const dy = destination.top + destination.height * .48 - bounds.top - y;
     const gem = document.createElement("span");
     gem.className = "flying-gem";
     gem.setAttribute("aria-hidden", "true");
-    gem.style.left = Math.round(x) + "px";
-    gem.style.top = Math.round(y) + "px";
+    gem.style.left = Math.round(x - station.clientLeft) + "px";
+    gem.style.top = Math.round(y - station.clientTop) + "px";
     gem.innerHTML = rawGem(event.mineral);
     station.append(gem);
     return { gem, dx, dy, launchTick };
@@ -589,7 +666,7 @@
     if (!events) return;
     const timeline = new BatchTimeline(events);
     if (!motionPreference.matches) {
-      for (const id of ["press-break", "coin-pop", "coin-flight"]) {
+      for (const id of ["press-break", "coin-pop", "coin-flight", "spark", "dust", "jackpot"]) {
         const image = new Image();
         image.src = "assets/fx/" + id + ".png";
         void image.decode().catch(() => {});
@@ -613,6 +690,7 @@
     const flights = new Map();
     const reduced = motionPreference.matches;
     const { seed, turn, threshold } = run.snapshot();
+    const hopper = machine.querySelector(".stage-hopper");
     const rockArt = index => ASSETS + "ore-" + ((seed + (index - 1) * 3 + turn) % 5) + ".png";
     function createRock(returning = false) {
       const rock = document.createElement("img");
@@ -639,6 +717,7 @@
     let cracks = 0;
     let loaded = 0;
     let refeedStarted = false;
+    let returnedIndex = 0;
     let lastStatus = "";
     let crackedAt = -Infinity;
     let finished = false;
@@ -686,6 +765,7 @@
       }
       const travelPx = Math.round(width * frame.travel);
       rail.style.backgroundPositionX = travelPx + "px";
+      if (!reduced) machine.style.setProperty("--turn", (travelPx * 2.6 % 360) + "deg");
       machine.style.setProperty("--piston-stroke", reduced ? 0 : frame.piston);
       machine.style.setProperty("--hopper-kick", reduced ? 0 : frame.kick);
       const loading = frame.phase === "loading" || frame.phase === "queued";
@@ -699,6 +779,18 @@
         }
       }
       const onReturnBelt = timeline.visibleReturns(tick);
+      const latest = onReturnBelt.at(-1)?.index ?? 0;
+      if (latest > returnedIndex) {
+        returnedIndex = latest;
+        if (!reduced && !frame.fast && !document.hidden) {
+          hopper.animate([
+            { translate: "0 -5px", filter: "brightness(1.45)" },
+            { translate: "0 2px", offset: .46 },
+            { translate: "none" },
+          ], { duration: 205, easing: "ease-out" });
+          playPixelFx(machine, "card-select", "refeed-flash", 260);
+        }
+      }
       while (returnedRocks.length < onReturnBelt.length) returnedRocks.push(createRock(true));
       for (const [index, rock] of returnedRocks.entries()) {
         const state = onReturnBelt[index];
@@ -714,6 +806,9 @@
         loaded = onBelt;
         oreCount.textContent = loaded + " / " + RULES.oreCount;
         if (!document.hidden) audio.feed(loaded);
+        if (!reduced && !document.hidden && (loaded === 1 || loaded === RULES.oreCount)) {
+          playPixelFx(machine, "dust", "feed-dust", 390, { delay: 82 });
+        }
       }
       const fastSales = new Map();
       let lastFastSale;
@@ -728,7 +823,10 @@
           crackedAt = cue.tick;
           if (!frame.fast) {
             if (audible) audio.crack(cracks);
-            if (!reduced && audible) playPixelFx(machine, "press-break", "press-break-fx", 255);
+            if (!reduced && audible) {
+              playPixelFx(machine, "press-break", "press-break-fx", 255);
+              playPixelFx(machine, "spark", "press-spark", 208);
+            }
             for (const shard of shards) shard.src = rockArt(cracks);
             reveal.innerHTML = rawGem(cue.event.mineral);
           }
@@ -761,10 +859,10 @@
         showSale(cue.event, capped && cue === lastFastSale && !document.hidden, threshold);
       }
       const combo = lastFastSale ?? lastNormalCombo;
-      if (jackpot) {
+      if (capped || jackpot) {
         audio.jackpot();
-        showFactor(jackpot);
-      } else if (combo && (!frame.fast || capped || combo.event.count % 5 === 0)) showFactor(combo.event);
+        showFactor(capped ? lastFastSale.event : jackpot);
+      } else if (combo && (!frame.fast || combo.event.count % 5 === 0)) showFactor(combo.event);
       if (capped) {
         machine.dataset.capped = "true";
         announcement.textContent = "자수정 999개. 연쇄를 정산합니다.";
@@ -785,7 +883,7 @@
       }
       for (const flight of flights.values()) {
         const time = Math.max(0, (tick - flight.launchTick) / TIMING.flightTicks);
-        const arc = -38 * time * (1 - time);
+        const arc = -Math.min(218, 85 + Math.abs(flight.dx) * .18) * time * (1 - time);
         flight.gem.style.transform = `translate(${Math.round(flight.dx * time)}px, ${Math.round(flight.dy * time + arc)}px)`;
       }
       if (tick >= timeline.endTick) finish();
@@ -827,6 +925,7 @@
     } else if (action === "shop-reroll" && market.open) {
       rerollMarket();
     } else if (action === "buy" && market.open && !stockExchange && run.buy(id)) {
+      pendingInstallations.add(id);
       announcement.textContent = run.snapshot().bought.name + " 설치 완료.";
       render();
       confirmCard(market, id);
@@ -906,6 +1005,39 @@
     const button = event.target.closest("button[data-action]");
     if (button) dispatch(button.dataset.action, button.dataset.id);
   }
+
+  function hideDetail() {
+    const detail = read("owned-detail");
+    if (detail) detail.hidden = true;
+  }
+
+  function inspectItem(event) {
+    if (event.type === "pointerover" && event.pointerType !== "mouse") return;
+    const item = event.target.closest(".owned-icon:enabled");
+    if (!item || item.contains(event.relatedTarget)) return;
+    const detail = read("owned-detail");
+    const title = document.createElement("b");
+    title.textContent = item.textContent.trim();
+    detail.replaceChildren(item.querySelector("img").cloneNode(), title, item.getAttribute("aria-description"));
+    detail.hidden = false;
+    const rect = item.getBoundingClientRect();
+    const centered = rect.left + (rect.width - detail.offsetWidth) / 2;
+    detail.style.left = Math.max(6, Math.min(centered, document.documentElement.clientWidth - detail.offsetWidth - 6)) + "px";
+    const top = rect.top - detail.offsetHeight - 8;
+    detail.style.top = (top > 4 ? top : rect.bottom + 8) + "px";
+  }
+
+  for (const type of ["focusin", "pointerover", "click"]) app.addEventListener(type, inspectItem);
+  app.addEventListener("pointerout", event => {
+    const item = event.target.closest(".owned-icon");
+    if (event.pointerType === "mouse" && item && !item.contains(event.relatedTarget)) hideDetail();
+  });
+  app.addEventListener("focusout", hideDetail);
+  document.addEventListener("pointerdown", event => {
+    if (!event.target.closest(".owned-icon")) hideDetail();
+  });
+  window.addEventListener("resize", hideDetail);
+  window.addEventListener("scroll", hideDetail);
   app.addEventListener("click", handleAction);
   market.addEventListener("click", handleAction);
   app.addEventListener("pointerover", highlightCard);
@@ -923,11 +1055,13 @@
   market.addEventListener("close", () => {
     if (market.open) return;
     resetMarketExit();
+    revealInstallations();
     app.querySelector("[data-action=shop]:enabled")?.focus({ preventScroll: true });
   });
 
   document.addEventListener("keydown", event => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") hideDetail();
     if (atHome) {
       if (event.code === "Space") {
         event.preventDefault();

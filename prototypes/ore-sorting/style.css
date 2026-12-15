@@ -126,7 +126,7 @@ body:has(.augment-file) { overflow-x:clip; }
 #batch-revenue { min-width:3ch; text-align:right; }
 .combo-lane { position:relative; height:clamp(34px,4.7vw,57px); background:#d8dfd3; border-top:1px solid var(--line); pointer-events:none; }
 .machine { --infeed:11.1%; --belt-top:67%; position:relative; isolation:isolate; height:clamp(258px,28vw,352px); overflow:hidden; border-bottom:1px solid var(--line); background:#d8dfd3; }
-.machine img,.equipment-plate img,.augment-figure img,.bin-equipment,.line-module img,.gem img { image-rendering:pixelated; }
+.machine img,.equipment-plate img,.augment-figure img,.line-module img,.gem img { image-rendering:pixelated; }
 .stage-hopper,.stage-crusher,.stage-piston { position:absolute; display:block; }
 .stage-hopper { left:var(--infeed); bottom:calc(100% - var(--belt-top) - 3px); height:38%; max-width:16%; object-fit:contain; object-position:center bottom; transform-origin:78% 88%; transform:translate(-78%,calc(var(--hopper-kick,0) * -3px)) rotate(calc(var(--hopper-kick,0) * -1.8deg)); }
 .stage-crusher { left:var(--impact); top:9%; height:75%; max-width:34%; object-fit:contain; transform:translateX(-50%); }
@@ -155,7 +155,6 @@ body:has(.augment-file) { overflow-x:clip; }
 .bin-head { display:flex; justify-content:center; align-items:center; gap:5px; min-height:29px; }
 .bin-head h3 { font-size:.84rem; letter-spacing:-.045em; }
 .bin-head .gem { flex:none; width:23px; height:23px; }
-.bin-equipment { width:clamp(27px,4vw,52px); height:auto; flex:none; }
 .bin-data { display:flex; justify-content:center; align-items:center; gap:10px; margin-top:3px; font-variant-numeric:tabular-nums; }
 .bin-data b { font-size:.81rem; padding-right:9px; border-right:1px solid var(--line); color:var(--muted); }
 .bin-data .coins { font-size:.97rem; color:var(--green); font-weight:800; }
@@ -173,14 +172,8 @@ body:has(.augment-file) { overflow-x:clip; }
 .revenue-coin { inset:0; translate:-50% -50%; }
 .flying-gem { position:absolute; z-index:2; translate:-50% -50%; pointer-events:none; }
 .flying-gem .gem { width:26px; height:26px; filter:drop-shadow(1px 2px 0 #203831); }
-.line-modules { display:flex; flex-wrap:wrap; gap:5px; padding:0 7px; }
-.line-module { display:flex; align-items:center; gap:4px; padding:2px 6px; border:1px solid #b6cab1; background:#dce9d9; color:#31594a; font-size:.72rem; font-weight:650; }
-.line-module img { width:32px; height:23px; object-fit:contain; }
 .line-augments { display:flex; flex-wrap:wrap; gap:5px; padding:0 8px; }
-.line-modules + .line-augments { margin-top:5px; }
-.line-augments > span { padding:3px 6px; border:1px solid #bdc8b8; background:#e9ebdf; color:#47594c; font-size:.72rem; font-weight:750; }
-.line-augments > [data-mineral="amethyst"] { border-color:#c3afcf; background:#f0e7f2; color:#57436a; }
-.line-augments > .rare { border-color:#bd9449; background:#fff0bf; color:#674326; }
+.line-augments > .owned-icon { padding:3px 6px; border:1px solid #bdc8b8; background:#e9ebdf; color:#47594c; font-size:.72rem; font-weight:750; }
 .controls { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:9px; min-height:64px; padding:10px 12px; }
 .controls > .action:only-child { margin-left:auto; }
 .odds-toggle { background:transparent; border:0; padding:8px 5px; font-size:.86rem; font-weight:750; color:var(--forest); }
@@ -441,22 +434,17 @@ body:has(.augment-file) { overflow-x:clip; }
 /* 통별 수량과 잭팟 */
 .shop-footer small { margin-right:auto; color:var(--muted); font-size:.75rem; }
 .augment-option.legendary { --accent:#955013; --wash:#ffe39b; }
-.line-augments > .rare { background:#d7eef8; color:#225c82; border-color:#87aebf; }
-.line-augments > .legendary { background:#ffeaab; color:#80451a; border-color:#c29240; }
+.line-augments > .owned-icon.rare { background:#d7eef8; color:#225c82; border-color:#87aebf; }
+.line-augments > .owned-icon.legendary { background:#ffeaab; color:#80451a; border-color:#c29240; }
 .jackpot-goal { padding:4px 10px; background:#23433c; color:#ffdb86; font:bold 14px system-ui; }
 .press-combo { display:flex; justify-content:center; gap:6px; align-items:center; width:max-content; aspect-ratio:auto; bottom:4%; padding:5px 10px; font-size:clamp(15px,2.4vw,28px); color:var(--ink); }
 .press-combo .gem { height:1.1em; width:1.1em; }
 .press-combo.jackpot { background:#ffcf62; border:3px solid #6e411a; text-shadow:1px 2px #ffe9aa; color:#74330f; box-shadow:0 4px #b7722d; }
 #effect-callout { position:absolute; top:50%; translate:0 -50%; left:3%; max-width:53%; padding:3px 9px; background:var(--ink); color:#ffdc88; font-size:clamp(11px,1.5vw,18px); font-weight:800; opacity:0; }
-.machine .line-modules { position:absolute; left:4%; top:1%; max-width:54%; gap:4px; padding:3px 0 0; border-top:4px solid #436459; }
-.machine .line-modules:empty { display:none; }
-.line-module { padding:2px 3px; background:#b8cdc0; border:2px solid #57766b; box-shadow:0 3px #385449; }
-.line-module img { width:clamp(24px,3.8vw,53px); height:clamp(16px,2.6vw,37px); }
 .bin-head { font-size:.8rem; color:var(--muted); gap:8px; height:33px; }
 .bin-head h3 { color:var(--ink); }
 .bin-head .coins { color:#784e17; }
 .bin-head .coin { width:15px; height:15px; }
-.bin-equipment { max-height:32px; object-fit:contain; }
 .bin-slots { margin:5px auto; background:#dce2d3; position:relative; }
 .bin-slots i { display:block; height:8px; background:var(--gem-tint); }
 .bin-slots::after { position:absolute; content:""; inset:0; background:linear-gradient(to left,#fff9e8 2px,transparent 2px); background-size:calc(100% / var(--slots)) 100%; }
@@ -471,14 +459,10 @@ body:has(.augment-file) { overflow-x:clip; }
   .app { padding-top:13px; }
   .masthead-inner { min-height:41px; }
   .machine { height:clamp(224px,34vh,284px); }
-  .machine .line-module img { max-height:24px; max-width:34px; }
   .combo-lane { height:44px; }
 }
 @media(max-width:850px) {
   .bin-head { gap:3px; font-size:.74rem; }
-  .bin-equipment { max-width:30px; }
-  .machine .line-module { padding:1px; }
-  .machine .line-module img { width:21px; height:16px; }
 }
 @media(max-width:680px) {
   .bins { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -495,9 +479,6 @@ body:has(.augment-file) { overflow-x:clip; }
   .press-combo { font-size:13px; padding:4px; gap:2px; }
   .bin-head, .bin-data { flex-wrap:wrap; gap:3px; }
   .bin-head h3 { font-size:.76rem; }
-  .machine .line-modules { width:57%; gap:3px; }
-  .machine .line-module img { width:17px; height:12px; }
-  .line-module { border-width:1px; }
   .overview h1 { font-size:1.3rem; }
   .overview .finances strong { font-size:clamp(.74rem,3.1vw,1rem); }
   .finances > div { padding:5px; }

@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { drawWorkshop } from "./workshop-art.mjs";
 
 const prototype = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pixelcore = resolve(process.argv[2] ?? join(process.env.USERPROFILE ?? "", ".agents/skills/pixelcore"));
@@ -16,6 +17,7 @@ const { encodePNG } = await load("scripts/lib/png.mjs");
 
 setFrame(480,160);
 const COLORS = {
+  enamel: [0x183534,0x23453f,0x294c46,0x30554e,0x365e56],
   ink: [0x142926,0x203d39,0x34534c,0x4f6b61,0x749082],
   petrol: [0x143b3a,0x25605a,0x397b72,0x56998b,0x8eb7a0],
   iron: [0x293235,0x444d50,0x697975,0x869890,0xaab9a8],
@@ -26,6 +28,10 @@ const COLORS = {
   malachite: [0x1e4939,0x28674b,0x3e9272,0x6bb790,0xa1d2a2],
   pyrite: [0x604427,0x89622b,0xb69241,0xe5bf60,0xffdf88],
   calcite: [0x526e68,0x78948a,0xa0b7a4,0xcbd7bc,0xeff3d7],
+  brass: [0x66351b,0x9b5425,0xd8872b,0xf5b536,0xffe379],
+  signal: [0x5a3026,0x983932,0xc7583c,0xef7b45,0xffb56a],
+  glass: [0x133545,0x29617a,0x49969e,0x82d7c2,0xd6ffdf],
+  paper: [0x765637,0xad8555,0xddbf88,0xf3e4bf,0xfff8dc],
 };
 const lookup = new Map();
 for (const ramp of Object.values(COLORS)) for (const [step,color] of ramp.entries()) lookup.set(color, {ramp,step});
@@ -122,12 +128,24 @@ function piston(pb) {
   for(const x of [11,21,33,46]) rect(pb,x,37,6,4,"iron",{z:.32,body:2});
 }
 function hopper(pb) {
-  box(pb,10,12,49,12,6,-7,"petrol",.45,2);
+  // A brass rim remains visible even against the dark press housing.
+  poly(pb,[[4,6],[62,6],[68,17],[61,23],[10,26]],"ink",{form:front,body:0});
+  box(pb,9,11,52,13,5,-6,"brass",.45,2);
   poly(pb,[[9,25],[65,19],[54,40],[39,49],[28,54],[23,44],[15,40]],"ivory",{z:.42,body:3,form:front,pattern:metal});
-  poly(pb,[[6,7],[60,7],[66,17],[21,23],[10,17]],"ink",{z:.44,body:1,form:topFace});
+  poly(pb,[[6,7],[61,7],[65,16],[20,22],[10,17]],"ink",{z:.44,body:0,form:front});
+  rect(pb,6,5,56,3,"ivory",{z:.43,body:3,form:topFace});
+  ore(pb,10,4,21,15,51);
+  ore(pb,25,1,22,17,78);
+  ore(pb,42,4,19,12,27);
+  poly(pb,[[7,14],[64,11],[65,17],[9,22]],"petrol",{z:.43,body:2,form:front});
+  poly(pb,[[7,14],[64,11],[65,14],[8,17]],"brass",{z:.42,body:3,form:topFace});
+  rect(pb,35,46,8,8,"iron",{z:.42,body:1});
   poly(pb,[[25,48],[42,46],[52,51],[59,57],[59,65],[53,68],[30,68],[24,62]],"petrol",{z:.41,body:2,form:front});
   poly(pb,[[42,53],[54,55],[59,59],[59,64],[54,66],[42,66]],"ink",{z:.39,body:0,form:sideFace});
   rect(pb,29,66,28,3,"ivory",{z:.37,body:2});
+  rect(pb,28,53,8,9,"iron",{z:.37,body:1});
+  rect(pb,29,54,6,5,"glass",{z:.36,body:3,emis:62});
+  poly(pb,[[42,53],[53,54],[60,58],[59,60],[52,57],[42,56]],"brass",{z:.36,body:2});
   safety(pb,18,29,36,.38);
   bolts(pb,[[12,22],[51,24],[25,49]],.37);
 }
@@ -201,12 +219,14 @@ function litPixels(pb, lamp) {
   }
   return data;
 }
-const out=join(prototype,"assets","pixel");
+const out=resolve(process.argv[3] ?? join(prototype,"assets","pixel"));
 mkdirSync(out,{recursive:true});
+
 function piece(name,w,h,draw,lamp) {
   setFrame(w,h);
   const pb=new PixelBuf(w,h);
   draw(pb);
+  mkdirSync(dirname(join(out,name)),{recursive:true});
   writeFileSync(join(out,name+".png"),encodePNG({width:w,height:h,data:litPixels(pb,lamp)}));
 }
 piece("crusher",96,124,crusher,[67,63,37]);
@@ -282,4 +302,5 @@ piece("augment-malachite",96,64,pb=>{
   recovery(pb);
   crystal(pb,"malachite",63,27,25,26,.28);
 },[61,29,43]);
+drawWorkshop({piece, rect, poly, oval, box, bolts, safety, ore, crystal, flat, topFace, sideFace, front, metal});
 console.log("Generated Pixelcore art in " + out);

@@ -75,7 +75,8 @@ const ConveyorTimeline = (() => {
       this.#rushAt = (this.#returns[0]?.crack ?? Infinity) + TIMING.feedTicks * 2;
       this.#rushEnd = this.#cues.at(-1)?.tick ?? this.#lastCrack;
       this.#speedup = Math.max(1, (this.#rushEnd - this.#rushAt) / (TIMING.fps * 4));
-      const lastCombo = this.#cues.findLast(cue => cue.event.jackpot);
+      const lastCombo = this.#cues.findLast(cue =>
+        cue.kind === "sale" && (cue.event.jackpot || cue.event.capped));
       this.#end = Math.max(
         this.#rushEnd + TIMING.tail,
         (lastCombo?.tick ?? -Infinity) + TIMING.comboTail,

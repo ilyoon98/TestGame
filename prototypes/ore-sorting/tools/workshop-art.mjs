@@ -1,0 +1,464 @@
+// Small workshop paintings. All coordinates are local to the piece, in art pixels.
+// The host supplies the Pixelcore paint, light and PNG export functions.
+export function drawWorkshop(kit) {
+  const { piece, rect, poly, oval, box, bolts, safety, ore, crystal, flat, topFace, sideFace, front, metal } = kit;
+  const gems = ["calcite", "malachite", "amethyst", "pyrite"];
+
+  function paint(pb) {
+    const slab = (x, y, w, h, mat = "ink", body = 1, form = flat) =>
+      rect(pb, x, y, w, h, mat, { form, body, z: .31 });
+    const path = (points, mat = "ink", body = 1, form = flat) =>
+      poly(pb, points, mat, { form, body, z: .31 });
+    const dome = (x, y, rx, ry, mat = "ink", body = 1) =>
+      oval(pb, x, y, rx, ry, mat, { body, z: .32 });
+    const plate = (x, y, w, h, mat = "petrol", body = 2, cut = 3) => {
+      const skin = (a, b, u, v, c) => [[a+c,b],[a+u-c,b],[a+u,b+c],[a+u,b+v-c],
+        [a+u-c,b+v],[a+c,b+v],[a,b+v-c],[a,b+c]];
+      path(skin(x,y,w,h,cut), "ink", 0);
+      path(skin(x+2,y+2,w-4,h-4,Math.max(1,cut-1)), mat, body, front);
+      slab(x+cut+1,y+2,w-cut*2-2,2,mat,Math.min(4,body+1),topFace);
+      slab(x+cut+1,y+h-5,w-cut*2-2,3,mat,Math.max(0,body-1),sideFace);
+    };
+    function beam(x1,y1,x2,y2,w,mat="ink",body=1,form=front) {
+      const k=w/(2*Math.hypot(x2-x1,y2-y1));
+      const dx=Math.round((y2-y1)*k), dy=Math.round((x1-x2)*k);
+      path([[x1+dx,y1+dy],[x2+dx,y2+dy],[x2-dx,y2-dy],[x1-dx,y1-dy]],mat,body,form);
+    }
+    function gleam(x,y,r=6) {
+      const size = Math.max(2, Math.round(r/3));
+      path([[x,y-r],[x+size,y-size],[x+r,y],[x+size,y+size],[x,y+r],[x-size,y+size],[x-r,y],[x-size,y-size]],"brass",2);
+      slab(x-1,y-r+2,2,r*2-4,"paper",4);
+      slab(x-r+2,y-1,r*2-4,2,"paper",4);
+    }
+    function hub(x,y,r,mat="brass") {
+      dome(x,y,r,r,"ink",0);
+      dome(x,y-1,r-2,r-2,mat,2);
+      if (r>=6) {
+        dome(x,y,r*.42,r*.42,"ink",1);
+        slab(x-2,y-2,4,3,"paper",3,topFace);
+      }
+    }
+    function wheel(x,y,r,mat="petrol",rotation=0) {
+      const profile = Array.from({length:48},(_,i)=>{
+        const theta = i*Math.PI/24+rotation;
+        const size = (i%4===0||i%4===3) ? r*.82 : r;
+        return [x+Math.round(Math.cos(theta)*size),y+Math.round(Math.sin(theta)*size)];
+      });
+      path(profile,"ink",0);
+      path(profile.map(([u,v])=>[Math.round(x+(u-x)*.86),Math.round(y+(v-y)*.86)]),mat,2,front);
+      dome(x,y,r*.68,r*.68,"ink",0);
+      dome(x,y,r*.57,r*.57,mat,1);
+      hub(x,y,Math.ceil(r*.42),"brass");
+    }
+    function plus(x,y,mat="brass") {
+      slab(x-4,y-10,8,20,"ink",0);slab(x-10,y-4,20,8,"ink",0);
+      slab(x-2,y-8,4,16,mat,3);slab(x-8,y-2,16,4,mat,3);
+    }
+    function coin(x,y,r=10) {
+      dome(x+1,y+1,r+1,r+1,"brass",0);
+      dome(x,y,r,r,"brass",3);
+      dome(x,y,r-2,r-2,"brass",1);
+      dome(x,y,r-3,r-3,"brass",2);
+      slab(x-2,y-Math.floor(r*.55),Math.max(3,Math.round(r*.35)),Math.round(r*1.05),"brass",4,topFace);
+      slab(x-r+3,y-Math.floor(r*.6),3,2,"paper",4);
+    }
+    function coins(x,y,num=3) {
+      for(let i=0;i<num;i++){
+        const cy=y-i*5;
+        dome(x,cy+3,14,5,"brass",0);
+        dome(x,cy+1,13,5,"brass",2);
+        slab(x-8,cy+2,3,3,"brass",4);
+        if(i===num-1){
+          dome(x,cy-1,13,5,"brass",4);dome(x,cy-1,9,3,"brass",2);
+          slab(x-3,cy-3,4,3,"brass",4);
+        }
+      }
+    }
+    function stone(x,y,r=12) {
+      path([[x-r-1,y+2],[x-r+3,y-r+4],[x+4,y-r-1],[x+r+1,y-4],[x+r,y+6],[x+5,y+r],[x-5,y+r],[x-r-1,y+7]],"ink",0);
+      ore(pb,x-r+1,y-r+1,2*r-1,2*r-2,x+2*y);
+    }
+    function gem(kind,x,y,r=11,lit=true) {
+      crystal(pb,kind,x-r,y-r,2*r,2*r);
+      if(lit&&r>=9)gleam(x-Math.floor(r*.38),y-Math.floor(r*.53),4);
+    }
+    function arrow(x,y,dx,dy,mat="brass") {
+      const length=Math.hypot(dx,dy);
+      const pts = [[0,-4],[length-10,-4],[length-10,-10],[length+1,0],[length-10,10],[length-10,4],[0,4]];
+      const orient = shape => shape.map(([u,v])=>[x+Math.round((u*dx-v*dy)/length),y+Math.round((u*dy+v*dx)/length)]);
+      path(orient(pts),"ink",0);
+      path(orient([[2,-2],[length-8,-2],[length-8,-5],[length-2,0],[length-8,5],[length-8,2],[2,2]]),mat,3,topFace);
+    }
+    function loop(x,y,mat="brass",reverse=false) {
+      const at = pts => pts.map(([a,b])=>[x+a*(reverse?-1:1),y+b]);
+      path(at([[-34,-2],[-29,-15],[-15,-24],[5,-26],[20,-20],[24,-25],[29,-5],[8,-6],[13,-12],[3,-16],[-11,-15],[-21,-9],[-26,1]]),"ink",0);
+      path(at([[-31,-3],[-27,-14],[-14,-22],[4,-24],[20,-17],[23,-21],[26,-7],[13,-8],[16,-13],[4,-18],[-12,-17],[-23,-10],[-27,-2]]),mat,3,front);
+      path(at([[34,2],[29,15],[15,24],[-5,26],[-20,20],[-24,25],[-29,5],[-8,6],[-13,12],[-3,16],[11,15],[21,9],[26,-1]]),"ink",0);
+      path(at([[31,3],[27,14],[14,22],[-4,24],[-20,17],[-23,21],[-26,7],[-13,8],[-16,13],[-4,18],[12,17],[23,10],[27,2]]),mat,3,front);
+    }
+    function gauge(x,y,r,needle=1) {
+      dome(x,y,r+3,r+3,"ink",0);dome(x,y,r+1,r+1,"brass",2);
+      dome(x,y,r-2,r-2,"ink",0);dome(x,y,r-4,r-4,"paper",3);
+      for(let i=-3;i<=3;i++){
+        const a=i*Math.PI/6, px=Math.round(x+Math.sin(a)*(r-7)), py=Math.round(y-Math.cos(a)*(r-7));
+        slab(px-1,py-1,3,3,i>1?"signal":"ink",i>1?2:0);
+      }
+      beam(x,y,x+needle*(r-8),y-9,4,"signal",2);
+      hub(x,y,5);
+    }
+    function crown(x,y) {
+      const at = pts => pts.map(([a,b])=>[x+a,y+b]);
+      path(at([[-27,-19],[-11,-10],[0,-24],[11,-10],[27,-19],[20,9],[-20,9]]),"ink",0);
+      path(at([[-24,-15],[-10,-7],[0,-20],[10,-7],[24,-15],[18,7],[-18,7]]),"brass",3,topFace);
+      path(at([[-21,-6],[0,3],[21,-6],[18,6],[-18,6]]),"brass",2,sideFace);
+      plate(x-23,y+5,46,11,"brass",3);
+      gem("amethyst",x,y-1,8);
+      for(const dx of [-13,11])slab(x+dx,y+8,4,4,"glass",3);
+    }
+    function cart(x,y) {
+      for(const dx of [-17,17]) hub(x+dx,y+14,7,"iron");
+      path([[x-32,y-10],[x+32,y-10],[x+24,y+12],[x-24,y+12]],"ink",0);
+      path([[x-29,y-9],[x+29,y-9],[x+22,y+9],[x-22,y+9]],"petrol",2,front);
+      for(const dx of [-17,-3,11])slab(x+dx,y-8,6,16,"ink",1);
+      plate(x-34,y-13,68,10,"brass",2);
+      bolts(pb,[[x-22,y+1],[x+18,y+1]]);
+    }
+    function tray(x,y,lit=-1){
+      plate(x-31,y,62,13,"petrol",2);
+      for (let i=0;i<5;i++) hub(x-22+i*11,y+6,4,"iron");
+      if (lit >= 0) {
+        const end=x-22+11*lit;
+        plate(end-9,y-2,18,17,"brass",2);
+        slab(end-4,y+3,8,6,"paper",4);
+      }
+    }
+    return {slab,path,dome,plate,beam,gleam,hub,wheel,plus,coin,coins,stone,gem,arrow,loop,gauge,crown,cart,tray};
+  }
+
+  // Each document gets its own silhouette. Marks repeat only when mechanics do.
+  const documents = {
+    first({stone,plus,tray}) {
+      tray(48,45,0); stone(27,28,15); stone(56,33,11); plus(70,18);
+    },
+    last({tray,arrow,stone,plus}) {
+      tray(48,45,4); arrow(10,28,25,0); stone(47,29,14); plus(70,13); plus(73,34);
+    },
+    twins({plate,gem,gleam}) {
+      plate(11,13,33,40,"petrol"); plate(52,13,33,40,"petrol");
+      gem("calcite",28,32,13); gem("calcite",68,32,13); gleam(48,12,8);
+    },
+    "rare-sample"({plate,dome,beam,gem,gleam}) {
+      plate(13,34,46,20,"petrol");
+      beam(54,31,80,55,12,"ink",0);beam(54,31,79,54,7,"brass",2);
+      dome(45,25,21,21,"ink",0);dome(45,25,19,19,"brass",3);
+      dome(45,25,16,16,"glass",1);gem("pyrite",45,25,13);
+      gleam(30,14,7);
+    },
+    mass({stone,cart,slab,gleam}) {
+      slab(4,33,13,3,"petrol",2);slab(7,25,17,3,"petrol",2);
+      for(const [x,y,r] of [[29,22,10],[43,15,10],[61,16,9],[71,23,8],[48,25,11]])stone(x,y,r);
+      cart(51,39); gleam(66,9,6);
+    },
+    majority({plate,arrow,stone,gem}) {
+      plate(12,36,72,18,"petrol"); stone(23,27,11);stone(42,24,12); stone(60,28,11);
+      gem("calcite",35,40,11); gem("calcite",55,40,11); arrow(75,35,0,-27);
+    },
+    gold({gem,coins,gleam}) {
+      coins(33,48,4);coins(61,47,3);
+      gem("pyrite",34,19,14); gem("pyrite",63,28,14);
+      gleam(64,9,7);
+    },
+    dust({wheel,gem,coins}) {
+      wheel(44,31,26); gem("calcite",44,29,18); coins(69,49,3);
+    },
+    green({gem,arrow,stone,gleam}) {
+      stone(38,32,23); gem("malachite",39,37,20);gem("malachite",56,42,13);
+      arrow(63,34,12,-25,"malachite"); gleam(23,16,7);
+    },
+    crystal({gem,plus,tray}) {
+      tray(47,45);
+      gem("amethyst",24,37,10);gem("amethyst",43,33,14);gem("amethyst",62,26,20);
+      plus(76,45);
+    },
+    fund({plate,slab,coin,beam}) {
+      plate(24,7,42,50,"paper",3);plate(33,4,23,12,"petrol");
+      for (let i=0;i<3;i++) slab(31,20+7*i,22-i*3,3,"iron",1);
+      beam(31,43,36,48,4,"malachite",2);beam(36,48,46,37,4,"malachite",2);
+      coin(66,41,15);
+    },
+    start({stone,loop}) { loop(48,32,"petrol"); stone(47,32,14); },
+    amethyst({gem,loop,gleam}) { loop(48,32,"amethyst");gem("amethyst",48,32,14); gleam(77,17,7); },
+    early({gauge,beam,slab,gleam}) {
+      gauge(53,32,23); for (let i=0;i<3;i++)slab(5+i*4,23+i*8,18,4,"petrol",2);
+      beam(65,9,71,5,3,"brass");gleam(74,15,8);
+    },
+    overflow({coins,stone,cart,coin}) {
+      stone(52,22,15);coins(33,26,3);coins(57,27,4);cart(43,39);coin(79,46,9);coin(77,26,7);
+    },
+    white({path,gem,gleam}) {
+      path([[7,49],[15,31],[30,18],[51,9],[70,10],[83,21],[65,20],[50,27],[42,39],[61,49],[83,45],[78,55],[19,55]],"petrol",1);
+      path([[12,49],[27,29],[50,16],[71,14],[62,18],[47,25],[35,42],[42,50]],"glass",3,topFace);
+      gem("calcite",27,38,14);gem("calcite",49,20,14);gem("calcite",72,15,10);
+      gleam(67,36,6);
+    },
+    rush({gem,gleam,plate}) {
+      plate(12,31,32,17,"brass");plate(52,31,32,17,"brass");
+      gem("pyrite",28,24,17);gem("pyrite",68,24,17);
+      gleam(48,43,9);gleam(75,12,5);
+    },
+    harvest({plate,gem,beam,path}) {
+      beam(46,39,48,15,5,"malachite",1);
+      path([[47,26],[28,23],[20,10],[37,11],[46,18]],"malachite",2,front);
+      path([[46,20],[54,7],[74,5],[66,17],[52,22]],"malachite",3,sideFace);
+      plate(21,37,54,20,"ivory",2);gem("malachite",36,34,13);gem("malachite",57,32,17);
+      path([[28,44],[68,44],[65,51],[31,51]],"petrol",2,front);
+    },
+    pair({plate,slab,coin,hub}) {
+      plate(10,10,76,44,"petrol",2);plate(16,15,28,33,"iron",1);plate(52,15,28,33,"iron",1);
+      coin(30,31,10); coin(66,31,10);
+      slab(46,16,4,28,"ink",0);hub(48,12,5);hub(48,51,5);
+    },
+    chain({path,beam,stone,plate}) {
+      beam(26,12,37,30,9,"iron",2);beam(70,12,59,30,9,"iron",2);
+      plate(10,20,30,12,"petrol",3);plate(56,20,30,12,"petrol",3);
+      stone(27,44,11);stone(68,44,11);
+      path([[48,6],[37,34],[48,32],[42,57],[60,25],[50,27],[58,6]],"brass",3,topFace);
+    },
+    echo({stone,arrow,tray,beam}) {
+      tray(48,45);
+      for(let i=0;i<3;i++)stone(27+i*21,34,9);
+      arrow(66,15,-40,0,"glass");beam(63,14,77,24,6,"glass",2);
+    },
+    mono({crown,stone,plate,gleam}) {
+      plate(23,39,50,16,"petrol");stone(48,32,22);crown(48,26);gleam(18,20,7);
+    },
+    limit({gauge,arrow,slab,path}) {
+      gauge(45,35,23,0);
+      arrow(50,30,27,-25,"signal");
+      for(const [x,y] of [[16,16],[75,31],[60,6],[25,7]])slab(x,y,5,4,"brass",2);
+      path([[39,54],[44,43],[49,50],[57,39],[51,58]],"ink",0);
+    },
+    double({plate,coin,gleam,crown}) {
+      plate(14,25,68,32,"brass"); crown(48,25);coin(30,38,15);coin(65,38,15);gleam(47,45,8);
+    },
+    bonus({plate,slab,gem,hub,beam,gleam}) {
+      beam(74,37,84,17,5,"iron",1);hub(85,14,7,"signal");
+      plate(9,11,67,45,"brass",2);plate(15,17,55,28,"ink",0);
+      for(let i=0;i<3;i++){
+        slab(18+i*17,20,15,22,"paper",3);
+        gem("pyrite",25+i*17,30,8);
+      }
+      slab(27,49,31,3,"ink",0);gleam(14,11,8);
+    },
+    parallel({dome,gem,slab,gleam}) {
+      for(const [x,material] of [[27,"glass"],[69,"amethyst"]]){
+        dome(x,32,18,26,"ink",0);dome(x,31,16,24,material,3);dome(x,32,12,20,material,0);
+        gem("pyrite",x,32,11);
+      }
+      slab(46,24,4,16,"brass",3);gleam(48,32,8);
+    },
+    engine({wheel,gem,beam,gleam}) {
+      wheel(29,31,22,"iron");wheel(67,31,22,"petrol",.25);
+      beam(30,15,66,47,6,"brass",3);beam(30,47,66,15,6,"brass",3);
+      gem("amethyst",48,31,19);gleam(72,13,7);
+    },
+    share({beam,gem,coin,plate}) {
+      for(const [i,kind] of gems.entries()) {
+        const x=15+22*i;
+        beam(48,16,x,37,5,"petrol",2);
+        plate(x-10,33,20,21,"ink",1);
+        gem(kind,x,43,8);
+      }
+      coin(48,18,15);
+    },
+    repeat({loop,plate,slab,path}) {
+      loop(48,32,"glass",true);
+      path([[35,15],[61,15],[53,32],[61,50],[35,50],[43,32]],"ink",0);
+      path([[38,16],[58,16],[50,32],[58,48],[38,48],[46,32]],"ivory",3);
+      path([[41,20],[55,20],[48,32]],"brass",2);
+      path([[48,36],[56,48],[40,48]],"brass",2);
+      slab(47,31,2,7,"brass",2);plate(31,9,34,10,"brass");plate(31,46,34,10,"brass");
+    },
+    royal({coins,coin,crown,gleam}) {
+      coins(27,47,3);coins(67,47,4);coin(47,38,19);crown(47,26);gleam(15,23,8);gleam(74,13,7);
+    },
+    clone({stone,cart,arrow}) {
+      for(let row=0;row<3;row++)for(let k=0;k<row+1;k++)stone(39+(k-row/2)*17,13+row*8,10);
+      cart(39,41);arrow(81,46,0,-34);
+    },
+    prism({path,gem,gleam,beam}) {
+      beam(5,34,35,34,7,"brass",3);
+      for(const [i,kind] of gems.entries()){
+        beam(50,32,82,9+i*15,5,kind,3);
+        gem(kind,82,9+i*15,8);
+      }
+      path([[41,4],[65,54],[15,54]],"ink",0);
+      path([[41,10],[60,51],[20,51]],"glass",2,front);
+      path([[41,10],[41,40],[20,51]],"glass",3,topFace);
+      path([[41,40],[60,51],[20,51]],"amethyst",2);
+      gleam(41,32,10);
+    },
+  };
+  for (const [id, draw] of Object.entries(documents)) {
+    piece("augments/"+id,96,64,pb=>draw(paint(pb)),[43,19,45]);
+  }
+
+  // A paired die and a row of output rollers identify duplicators even at rack size.
+  for (const kind of gems) {
+    piece(kind+"-press",96,64,pb=>{
+      const {plate,slab,gem,tray,hub}=paint(pb);
+      plate(14,6,68,48,"petrol",1,7);
+      slab(22,16,52,29,"ink",0);
+      for(const x of [34,61]) {
+        plate(x-6,11,12,12,"iron",2);
+        plate(x-11,17,22,9,"brass",2,2);
+        gem(kind,x,36,11);
+      }
+      plate(12,6,72,13,"ivory",2);
+      hub(20,12,4);hub(76,12,4);
+      slab(34,10,28,5,kind,2,front);
+      tray(48,45);
+    },[34,21,47]);
+  }
+
+  const equipment = {
+    feeder({plate,stone,slab,path,tray,arrow}){
+      plate(23,18,40,34,"iron",2);
+      stone(33,18,10);stone(47,12,10);stone(60,16,10);
+      path([[9,16],[78,16],[60,37],[26,37]],"ink",0);
+      path([[15,17],[71,17],[58,35],[28,35]],"brass",2,front);
+      plate(9,15,69,9,"petrol",2);
+      slab(34,36,20,8,"ink",0);
+      stone(46,40,9);tray(47,46);arrow(68,34,0,19,"glass");
+    },
+    relay({plate,slab,wheel,beam,hub}){
+      plate(12,14,72,39,"ivory",2,8);
+      plate(9,43,78,14,"petrol");
+      slab(22,15,52,25,"ink",0);
+      wheel(34,28,17,"iron");wheel(62,28,17,"iron",.3);
+      beam(34,28,62,28,7,"brass",2);
+      hub(34,28,6);hub(62,28,6);
+      for(const x of [32,46,60])slab(x-3,47,6,5,"glass",3);
+      plate(26,6,44,9,"petrol");
+    },
+    resonator({plate,beam,dome,slab,gem,gleam}){
+      plate(11,43,74,14,"petrol",2);
+      dome(48,29,22,21,"ink",0); dome(48,29,19,18,"amethyst",1);
+      dome(48,29,15,14,"ink",0);
+      for (const x of [16,70]){
+        plate(x,10,10,39,"brass",2);
+        for(let i=0;i<4;i++)slab(x-2,17+i*6,14,3,"ivory",2,front);
+        beam(x+5,40,48,51,7,"petrol",2);
+      }
+      gem("amethyst",48,28,16);gleam(57,10,7);
+      slab(37,46,22,5,"amethyst",3);
+    },
+    greenhouse({plate,slab,dome,gem,beam,hub}){
+      dome(47,32,29,28,"ink",0);dome(47,32,26,25,"glass",2);dome(50,33,22,23,"glass",1);
+      slab(33,16,4,9,"paper",4);slab(38,12,9,4,"paper",4);
+      beam(20,42,10,29,6,"ink",0);hub(12,30,7);
+      gem("malachite",40,39,14);gem("malachite",57,33,16);
+      plate(13,41,70,17,"petrol",2);
+      for(let i=0;i<3;i++)slab(32+i*12,46,7,6,"malachite",3);
+      hub(21,49,4);hub(75,49,4);
+    },
+  };
+  for(const [id,draw] of Object.entries(equipment)) piece(id,96,64,pb=>draw(paint(pb)),[35,14,47]);
+
+  // One tray per mineral, five fill levels. The opening and the front lip do not move.
+  for(const kind of gems) for(let fill=0;fill<=4;fill++) {
+    piece("bins/"+kind+"-"+fill,72,54,pb=>{
+      const {plate,slab,gem,hub,gleam,path}=paint(pb);
+      plate(4,17,64,31,"petrol",1,6);
+      slab(10,23,52,15,"ink",0);
+      for(const x of [11,51])slab(x,46,10,5,"ink",0);
+      if(fill>=3){gem(kind,23,20,10,false);gem(kind,47,19,11,false);}
+      if(fill>=4){gem(kind,35,15,14);gleam(56,8,6);gleam(10,14,5);}
+      if(fill>=2){gem(kind,20,29,10,false);gem(kind,50,27,11,fill===3);}
+      if(fill>=1)gem(kind,35,27,12,fill===2);
+      path([[4,26],[19,35],[52,35],[68,26],[68,44],[64,48],[8,48],[4,44]],"ink",0);
+      const enamel=fill===4?"brass":"ivory";
+      path([[6,30],[18,37],[54,37],[66,30],[66,43],[62,46],[10,46],[6,43]],enamel,2,front);
+      slab(22,38,28,7,"ink",0);slab(24,39,24,4,kind,2,front);
+      hub(13,40,4,"iron");hub(59,40,4,"iron");
+    },[24,17,42]);
+  }
+  // Tile a low-contrast, brushed enamel finish on the document mat.
+  piece("enamel",160,112,pb=>{
+    const {slab}=paint(pb);
+    slab(0,0,160,112,"enamel",2,flat);
+    for (let i=0;i<27;i++) {
+      const x=(i*97+13*i*i)%140;
+      const y=(i*53+41)%112;
+      const w=2+(i*13)%15;
+      slab(x,y,w,1,"enamel",i%3?1:3,flat);
+      if(i%5===0)slab(x+3,y+1,Math.ceil(w*.55),1,"enamel",3,flat);
+    }
+  });
+  // The flywheel follows the belt. Brass lugs also read as rotation markers.
+  piece("flywheel",48,48,pb=>{
+    const {wheel,dome,hub,beam}=paint(pb);
+    wheel(24,24,24,"iron");
+    dome(24,24,16,16,"ink",0);dome(24,24,14,14,"petrol",1);
+    for(const [ux,uy] of [[1,0],[-.5,.87],[-.5,-.87]]) {
+      beam(24,24,24+Math.round(ux*15),24+Math.round(uy*15),5,"brass",2);
+    }
+    hub(24,24,7,"ivory");
+  },[11,12,42]);
+  piece("roller",32,32,pb=>{
+    const {hub,path,slab}=paint(pb);
+    for(const [radius,mat,shade] of [[16,"ink",0],[14,"iron",2],[11,"ink",1]]){
+      const ring=Array.from({length:24},(_,i)=>[16+Math.round(Math.cos(i*Math.PI/12)*radius),16+Math.round(Math.sin(i*Math.PI/12)*radius)]);
+      path(ring,mat,shade);
+    }
+    for(const x of [7,22])slab(x,14,3,4,"brass",2,topFace);
+    hub(16,16,6,"iron");
+  });
+  piece("shop",48,40,pb=>{
+    const {plate,slab,hub,path}=paint(pb);
+    plate(5,8,38,28,"ivory",2);
+    slab(7,15,34,5,"ink",1);
+    slab(11,21,10,13,"petrol",1);
+    slab(25,21,12,9,"ink",0);slab(26,22,10,6,"glass",2,front);
+    path([[6,3],[41,3],[47,13],[47,17],[1,17],[1,13]],"ink",0);
+    for(let i=0;i<5;i++){
+      const x=4+8*i,u=8+6*i,mat=i%2?"paper":"signal";
+      path([[u,5],[u+6,5],[x+8,12],[x,12]],mat,3,topFace);
+      slab(x,12,8,4,mat,2,front);slab(x+1,16,6,2,mat,1);
+    }
+    slab(3,34,42,4,"ink",0);
+  });
+  piece("trophy",128,92,pb=>{
+    const {coin,coins,plate,path,dome,gem,slab,gleam}=paint(pb);
+    for(const x of [36,92]){
+      dome(x,34,21,19,"ink",0);dome(x,34,19,17,"brass",3);
+      dome(x,34,14,12,"brass",0);dome(x,34,12,10,"petrol",1);
+    }
+    plate(55,52,18,24,"brass",2);
+    plate(43,64,42,12,"brass",2);
+    plate(31,71,66,17,"petrol",2);
+    slab(48,75,32,8,"brass",3,topFace);
+    for(const [i,kind] of gems.entries())gem(kind,41+i*15,i%2?16:18,12);
+    path([[31,24],[97,24],[92,46],[74,61],[54,61],[36,46]],"ink",0);
+    path([[34,24],[94,24],[90,45],[73,58],[55,58],[38,45]],"brass",2,front);
+    path([[38,26],[56,26],[62,58],[55,58],[41,44]],"brass",3,topFace);
+    path([[71,26],[93,26],[89,44],[73,57],[68,57]],"brass",1,sideFace);
+    plate(28,20,72,11,"brass",3);
+    gem("pyrite",64,43,13);
+    coins(108,76,3);coins(19,77,2);coin(31,73,10);
+    gleam(26,16,9);gleam(102,48,7);gleam(64,44,7);
+  },[44,34,51]);
+  piece("breakdown",128,92,pb=>{
+    const {plate,stone,cart,slab,beam,hub,wheel}=paint(pb);
+    slab(9,81,110,5,"petrol",1);
+    stone(20,72,10);stone(87,75,8);
+    beam(60,30,65,9,6,"iron",1);beam(65,12,85,15,7,"iron",1);
+    plate(38,24,44,39,"iron",2);
+    for(const x of [45,54,63])slab(x,29,5,20,"ink",0);
+    cart(52,60);
+    hub(36,73,10,"iron");wheel(99,61,21,"iron");
+    plate(72,17,38,30,"signal",2,3);
+    for (const dir of [-1,1])beam(91+dir*8,24,91-dir*8,40,5,"paper",4);
+    stone(66,79,5);
+  },[41,28,40]);
+}

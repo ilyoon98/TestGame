@@ -62,6 +62,7 @@ test("무한 재투입은 공명 장치와 분쇄기가 연결되면 999에서 �
   assert.equal(b.bins.amethyst.revenue, 399600);
   const line = new ConveyorTimeline(b.events);
   assert.ok(line.cues.at(-1).event.capped);
+  assert.ok(line.endTick - line.cues.at(-1).tick >= 90);
   assert.ok(line.playbackTick(60 * 18) >= line.endTick);
   assert.ok(line.cues.every(cue => Number.isFinite(cue.tick)));
 });
