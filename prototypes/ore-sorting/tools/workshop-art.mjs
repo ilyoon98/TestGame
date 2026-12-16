@@ -137,6 +137,147 @@ export function drawWorkshop(kit) {
 
   // Each document gets its own silhouette. Marks repeat only when mechanics do.
   const documents = {
+    expansion({tray,gem,arrow}) {
+      for(const y of [22,47]) { tray(41,y); for(const x of [24,42,60])gem("calcite",x,y-7,10); }
+      arrow(83,47,0,-31,"glass");
+    },
+    factory({loop,wheel,gem,gleam}) {
+      loop(48,32,"glass"); wheel(34,34,15,"iron");wheel(61,30,14,"brass");
+      gem("calcite",48,32,14);gleam(67,10,6);
+    },
+    whiteout({beam,gem,gleam}) {
+      for(let i=0;i<12;i++){const a=i*Math.PI/6;
+        beam(48,32,48+Math.round(Math.cos(a)*39),32+Math.round(Math.sin(a)*29),6,i%2?"brass":"glass",3);}
+      gem("calcite",48,32,22);gleam(31,15,8);gleam(65,44,8);
+    },
+    culture({plate,dome,gem,slab}) {
+      dome(48,31,23,26,"ink",0);dome(48,31,20,23,"glass",1);
+      gem("malachite",48,34,18);slab(33,17,4,10,"glass",4,topFace);
+      plate(32,4,32,9,"brass",2);plate(20,47,56,12,"petrol",2);
+    },
+    overgrowth({beam,gem,plus}) {
+      for(const x of [21,48,75]) {beam(48,40,x,14,5,"petrol",2);gem("malachite",x,16,12);}
+      gem("malachite",48,44,18);plus(73,43);
+    },
+    evergreen({loop,gem,crown,gleam}) {
+      loop(48,33,"malachite");crown(48,27);gem("malachite",48,40,19);
+      gleam(78,16,7);gleam(19,44,6);
+    },
+    appraisal({coins,gem,arrow}) {
+      coins(26,52,2);coins(50,52,5);coins(73,52,8);
+      gem("pyrite",29,27,14);arrow(42,22,21,-14,"glass");
+    },
+    scarcity({dome,gem,plate,gleam}) {
+      plate(14,44,68,13,"brass",2);plate(23,35,50,14,"petrol");
+      dome(48,24,22,21,"iron",0);dome(48,24,19,18,"glass",1);
+      gem("pyrite",48,24,14);gleam(66,12,8);gleam(28,31,5);
+    },
+    roulette({dome,gem,beam,path}) {
+      dome(48,32,30,30,"ink",0);dome(48,32,27,27,"brass",2);
+      for(let i=0;i<12;i++){const a=i*Math.PI/6;
+        beam(48,32,48+Math.round(22*Math.cos(a)),32+Math.round(22*Math.sin(a)),9,i%2?"signal":"ink",1);}
+      dome(48,32,15,15,"ink",0);gem("pyrite",48,32,13);
+      path([[39,2],[57,2],[48,15]],"paper",3,topFace);
+    },
+    reaction({beam,gem,gleam}) {
+      for(const [i,kind] of gems.entries()){
+        const x=i%2?76:20,y=i<2?14:50;
+        beam(48,32,x,y,6,"brass",2);gem(kind,x,y,12);
+      }
+      gleam(48,32,16);
+    },
+    exchange({gem,arrow}) {
+      for(const [x,y] of [[19,25],[34,25],[26,40]])gem("calcite",x,y,12);
+      arrow(40,32,19,0);gem("pyrite",74,32,16);
+    },
+    cascade({gem,plate,coins,gleam}) {
+      plate(6,8,84,29,"brass",3);plate(9,11,78,23,"ink",1);
+      gems.forEach((kind,i)=>gem(kind,20+19*i,22,9));
+      for(const x of [23,48,73])coins(x,54,x===48?4:2);
+      gleam(80,10,7);gleam(35,47,6);
+    },
+    purity({gem,plus,gauge,gleam}) {
+      gauge(59,31,24,1);
+      gem("amethyst",31,37,23);
+      plus(75,46,"glass"); gleam(24,13,8);
+    },
+    refiner({plate,slab,gem,path,gleam}) {
+      plate(18,10,60,45,"petrol",2,6);
+      plate(25,15,46,34,"ink",0);
+      path([[25,16],[71,16],[55,31],[55,36],[41,36],[41,31]],"brass",2,front);
+      for(const x of [31,43,55])slab(x,17,9,6,"glass",3,topFace);
+      gem("amethyst",48,44,15);
+      gleam(70,13,6);
+    },
+    reclaim({loop,gem,plus}) {
+      loop(45,32,"glass");
+      gem("malachite",33,32,13);
+      gem("pyrite",55,33,12);
+      plus(77,43);
+    },
+    perfect({dome,gem,crown,gleam}) {
+      dome(48,35,28,24,"ink",0);dome(48,35,26,22,"brass",2);
+      dome(48,35,22,20,"amethyst",0);
+      gem("amethyst",48,40,20); crown(48,25);
+      gleam(16,34,9);gleam(79,24,8);gleam(74,48,5);
+    },
+    vacancy({plate,slab,plus,gleam}) {
+      plate(6,18,84,32,"petrol",2);
+      for (const x of [12,37,62]) slab(x,24,21,20,"ink",0);
+      plus(48,34);gleam(75,15,8);
+    },
+    coupon({plate,slab,wheel,gleam}) {
+      plate(9,14,76,36,"brass",3,6);
+      plate(14,19,46,26,"paper",3);
+      for(let i=0;i<4;i++)slab(66,20+7*i,4,4,"ink",1);
+      wheel(36,32,15,"petrol"); gleam(80,13,7);
+    },
+    small({tray,gem,coins,gleam}) {
+      tray(47,44);gem("pyrite",32,32,11);coins(65,36,5);gleam(48,15,7);
+    },
+    drill({beam,hub,gem,gleam}) {
+      beam(22,10,63,51,8,"iron",2);beam(74,10,33,51,8,"iron",2);
+      hub(48,36,9);gem("amethyst",23,40,17);gem("pyrite",74,40,17);gleam(48,14,9);
+    },
+    resort({loop,stone,gem,arrow}) {
+      loop(48,32,"petrol",true);stone(33,31,10);arrow(43,31,18,0);gem("malachite",72,32,11);
+    },
+    clearance({cart,loop,coin}) {
+      loop(49,31);cart(48,39);coin(43,21,13);coin(64,27,9);
+    },
+    filter({path,gem,beam}) {
+      path([[12,10],[84,10],[58,38],[58,53],[38,58],[38,38]],"ink",0);
+      path([[19,13],[77,13],[54,36],[54,50],[42,54],[42,36]],"petrol",3);
+      gem("calcite",47,24,16);beam(30,39,65,8,6,"signal",2);
+    },
+    artisan({plate,beam,hub,gleam,gem}) {
+      plate(11,43,74,13,"iron",2);gem("malachite",60,32,12);
+      beam(16,42,43,14,8,"brass",2);beam(29,6,56,30,13,"petrol",2);
+      hub(41,17,5);gleam(73,19,10);
+    },
+    joint({plate,gem,beam,gleam}) {
+      beam(15,25,80,25,7,"brass",2);
+      for (const x of [23,73]) {
+        plate(x-17,20,34,33,"petrol");gem(x===23?"calcite":"malachite",x,34,12);
+      }
+      gleam(48,25,11);
+    },
+    motor({plate,slab,wheel,hub}) {
+      plate(12,12,67,41,"petrol",2);plate(8,48,80,9,"iron",2);
+      for(let i=0;i<4;i++)slab(19+i*8,18,4,25,"ink",0);
+      wheel(65,32,23,"brass");hub(65,32,9,"iron");
+    },
+    shift({tray,gem,gauge,arrow}) {
+      tray(47,45);gauge(29,23,17,-1);arrow(52,18,29,0);
+      for(let i=0;i<3;i++)gem("amethyst",48+i*15,36,8);
+    },
+    dual({plate,slab,hub,gleam}) {
+      for(const [x,y] of [[11,15],[46,6]]) {
+        plate(x,y,38,43,"paper",4);slab(x+6,y+9,25,3,"petrol",1);
+        slab(x+6,y+15,19,2,"iron",1);hub(x+22,y+29,9,"signal");
+      }
+      gleam(46,14,7);
+    },
     first({stone,plus,tray}) {
       tray(48,45,0); stone(27,28,15); stone(56,33,11); plus(70,18);
     },
@@ -414,6 +555,25 @@ export function drawWorkshop(kit) {
     for(const x of [7,22])slab(x,14,3,4,"brass",2,topFace);
     hub(16,16,6,"iron");
   });
+  // An open cast-iron docking bay with a brass extension mark, lit from upper left.
+  piece("slot-kit",96,64,pb=>{
+    const {slab,plate,hub,gleam}=paint(pb);
+    plate(10,8,76,46,"petrol",2,6);
+    plate(17,13,62,36,"iron",2,4);
+    slab(21,17,54,27,"ink",0);
+    for(const x of [23,68]) {
+      slab(x,20,5,23,"petrol",1);
+      slab(x,21,2,20,"petrol",3);
+    }
+    slab(43,18,10,25,"brass",3);
+    slab(35,26,26,9,"brass",3);
+    slab(45,18,7,2,"paper",4);
+    slab(35,26,8,2,"paper",4);
+    plate(6,45,84,13,"petrol",2,3);
+    for(const x of [15,80])hub(x,51,4,"iron");
+    for(const x of [29,41,53,65])slab(x,49,6,4,"brass",3);
+    gleam(78,12,7);
+  },[29,18,42]);
   piece("shop",48,40,pb=>{
     const {plate,slab,hub,path}=paint(pb);
     plate(5,8,38,28,"ivory",2);

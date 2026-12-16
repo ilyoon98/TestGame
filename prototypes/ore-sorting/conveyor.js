@@ -64,7 +64,7 @@ const ConveyorTimeline = (() => {
           cues.push({ tick: crack, kind: "crack", event });
         } else {
           lastLaunch = Math.max(crack + 4, lastLaunch + TIMING.saleGap);
-          cues.push({ tick: lastLaunch, kind: "launch", event, launch: lastLaunch });
+          if (!event.adjustment) cues.push({ tick: lastLaunch, kind: "launch", event, launch: lastLaunch });
           const tick = lastLaunch + TIMING.flightTicks;
           saleTicks.set(eventIndex, tick);
           cues.push({ tick, kind: "sale", event, launch: lastLaunch, level: event.count });
@@ -72,11 +72,12 @@ const ConveyorTimeline = (() => {
       }
       this.#lastCrack = this.#cracks.at(-1);
       this.#cues = Object.freeze(cues.sort((a, b) => a.tick - b.tick).map(Object.freeze));
-      this.#rushAt = (this.#returns[0]?.crack ?? Infinity) + TIMING.feedTicks * 2;
+      // Bulk carry and repeating production can create long sale queues without any return rocks.
+      this.#rushAt = Math.min(this.#returns[0]?.crack ?? Infinity, this.#cracks[this.#count - 1]) + TIMING.feedTicks * 2;
       this.#rushEnd = this.#cues.at(-1)?.tick ?? this.#lastCrack;
       this.#speedup = Math.max(1, (this.#rushEnd - this.#rushAt) / (TIMING.fps * 4));
       const lastCombo = this.#cues.findLast(cue =>
-        cue.kind === "sale" && (cue.event.jackpot || cue.event.capped));
+        cue.kind === "sale" && (cue.event.jackpot || cue.event.capped || cue.event.adjustment));
       this.#end = Math.max(
         this.#rushEnd + TIMING.tail,
         (lastCombo?.tick ?? -Infinity) + TIMING.comboTail,

@@ -16,11 +16,15 @@ function simulate(seed, policy) {
     };
     if (s.picks.length) {
       const pick = policy === "focused" && preferred(s.picks, priority) || s.picks[0];
-      if (!r.chooseAugment(pick.id)) throw Error("invalid pick");
+      const drop = pick.mods.dual ? s.owned.slice(0, s.dualDrops).map(o => o.id) : [];
+      if (!r.chooseAugment(pick.id, drop)) throw Error("invalid pick");
       continue;
     }
-    const options = s.offers.filter(item => item.cost <= s.cash);
-    const item = policy === "focused" ? preferred(options, gear) : policy === "first" ? options[0] : null;
+    if (policy === "focused" && s.owned.length === s.capacity && s.expansionCost != null &&
+        s.cash >= s.expansionCost + s.goal) r.expandSlots();
+    const market = r.snapshot();
+    const options = market.offers.filter(item => !item.sold && !item.needsSwap && item.cost <= market.cash);
+    const item = policy === "focused" ? preferred(options, ["slot-kit", ...gear]) : policy === "first" ? options[0] : null;
     if (item && r.buy(item.id)) buys++;
     r.startSorting();
     const b = r.settle();

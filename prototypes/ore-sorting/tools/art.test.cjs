@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
 const { createHash } = require("node:crypto");
-const { AUGMENTS, EQUIPMENT, MINERALS } = require("../catalog");
+const { AUGMENTS, EQUIPMENT, MINERALS, SLOT_KIT } = require("../catalog");
 
 const assets = join(__dirname, "..", "assets");
 
@@ -17,7 +17,7 @@ function inspectSprite(path, width, height) {
 }
 
 test("모든 증강과 설비에 서로 다른 전용 그림이 있다", () => {
-  const ids = [...AUGMENTS, ...EQUIPMENT].map(item => item.art ?? item.id);
+  const ids = [...AUGMENTS, ...EQUIPMENT, SLOT_KIT].map(item => item.art ?? item.id);
   const hashes = ids.map(id => inspectSprite("pixel/" + id, 96, 64));
   assert.equal(new Set(hashes).size, ids.length);
 });

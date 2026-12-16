@@ -7,6 +7,7 @@
   const ASSETS = "assets/pixel/";
   const app = document.getElementById("app");
   const market = document.getElementById("market-dialog");
+  const dual = document.getElementById("dual-dialog");
   const announcement = document.getElementById("announcement");
   const seedLabel = document.getElementById("seed-label");
   const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -22,6 +23,7 @@
   let augmentExchange = false;
   let stockExchange = false;
   let marketExit;
+  let swapChoice = null;
   const pendingInstallations = new Set();
 
   const read = id => document.getElementById(id);
@@ -39,6 +41,8 @@
   }
 
   const toolIcon = (id, className = "") => `<img class="${className}" src="${ASSETS}${id}.png" alt="">`;
+  const sourcesById = new Map([...OreSorting.EQUIPMENT, ...OreSorting.AUGMENTS].map(item => [item.id, item]));
+  const visibleSteps = 4;
   const marketAvailable = phase => phase === "ready";
   const selectingAugment = phase => ["opening", "buildup", "reward"].includes(phase);
 
@@ -56,6 +60,20 @@
     </section>`;
   }
 
+  function crystalOdds(refeed) {
+    if (refeed?.chance === 1) return "항상 100%";
+    const guaranteed = refeed?.guaranteed ?? RULES.guaranteedRefeeds;
+    return `턴당 ${guaranteed}개까지 100% → 이후 ${percent(refeed?.chance ?? RULES.refeedChance)}`;
+  }
+
+  function effectText(item, refeed) {
+    if (item.mods?.refeed) return `${item.effect} ${crystalOdds(refeed)}`;
+    if (item.requiresRefeed && !item.mods.perfect && refeed?.chance === 1) {
+      return `${item.effect} (완전 결정화로 비활성)`;
+    }
+    return item.effect;
+  }
+
   function augmentCard(state, aug, i) {
     return `<article class="augment-choice">
           <button type="button" class="augment-option augment-option--${aug.mineral ?? "common"} ${aug.tier}" data-action="augment" data-id="${aug.id}">
@@ -64,7 +82,7 @@
               <span class="augment-info">
                 <span class="augment-kind"><span aria-hidden="true">${{normal:"◆",rare:"◆◆",legendary:"◆◆◆"}[aug.tier]}</span> ${OreSorting.tiers[aug.tier]}</span>
                 <span class="augment-title">${aug.name}</span>
-                <span class="augment-effect">${aug.effect}</span>
+                <span class="augment-effect">${effectText(aug, state.refeed)}</span>
               </span>
             </span>
           </button>
@@ -110,22 +128,92 @@
     const id = mineral.id;
     const n = last?.count ?? 0;
     const level = binLevel(n, threshold);
+    const premium = mineral.premium ? `${RULES.pyriteBonusRounds}스테이지까지 기본가 +${mineral.premium}원` : "";
     return `<article class="bin ${n >= threshold ? "hit" : ""} ${installed ? "upgraded" : ""}" id="bin-${id}" style="--gem-tint:${mineral.color};--slots:${threshold}">
       <div class="bin-pocket" aria-hidden="true">
         <img class="bin-tray" src="${ASSETS}bins/${id}-${level}.png" data-level="${level}" alt="">
       </div>
       <div class="bin-spark" aria-hidden="true"></div>
-      <div class="bin-head">${rawGem(id)}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}</div>
+        <div class="bin-head"${premium ? ` title="${premium}"` : ""}>${rawGem(id)}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}
+          ${premium ? `<span class="sr-only">${premium}</span>` : ""}</div>
       <div class="bin-slots" aria-hidden="true"><i style="width:${Math.min(100, n / threshold * 100)}%"></i></div>
       <div class="bin-data"><b id="count-${id}">${n}개</b><strong id="multi-${id}">×${last?.multiplier ?? 1}</strong>${coinValue(last?.revenue ?? 0, "money-" + id)}</div>
     </article>`;
   }
 
-  function ownedIcon(item, installed, ready) {
+  function ownedIcon(item, installed, ready, refeed) {
     const label = installed ? `<span class="sr-only">${item.name}</span>` : item.name;
     return `<button type="button" class="owned-icon ${installed ? "line-module" : item.tier}"
-      id="active-${item.id}" aria-description="${item.effect}" ${ready ? "" : "disabled"}>
+      id="active-${item.id}" aria-description="${effectText(item, refeed)}" ${ready ? "" : "disabled"}>
       ${toolIcon(item.art ?? item.id)}${label}</button>`;
+  }
+
+  function synergyStep(mineral, {sourceId, supplied, factor, unitGain}) {
+    const amount = unitGain ? "단가+" + unitGain : factor ? "×" + formatter.format(factor) : "+" + supplied;
+    const icon = sourceId === "cascade" ? "<small>전체</small>" : rawGem(mineral);
+    const item = sourcesById.get(sourceId);
+    const label = OreSorting.mineralById[mineral].name + " · " + item.name;
+    return `<span class="synergy-step ${item.tier ? "augment-step" : "gear-step"}${amount.length >= 4 ? " triple" : ""}${unitGain ? " unit-bonus" : ""}"
+      data-key="${mineral}/${sourceId}" title="${label}">
+      ${toolIcon(item.art ?? item.id, "source-art")}
+      <span class="step-name">${item.name}</span>
+      <span class="step-units">${icon}<span class="sr-only">${OreSorting.mineralById[mineral].name}</span><b>${amount}</b></span>
+    </span>`;
+  }
+
+  function synergyView(last) {
+    if (!last) return '<div class="synergy-track" id="synergy-track" aria-label="이번 턴 추가 수량과 정산 효과"></div>';
+    const best = MINERALS.reduce((a,b) => last.bins[a.id].revenue >= last.bins[b.id].revenue ? a : b);
+    const bin = last.bins[best.id];
+    const sources = last.contributions[best.id];
+    const base = sources.find(s => !s.sourceId)?.supplied ?? 0;
+    const extra = sources.filter(s => s.sourceId);
+    const awards = last.bonuses.filter(b => b.id === best.id);
+    const slots = Math.max(0, visibleSteps - awards.length);
+    const shown = [...extra.slice(0, slots), ...awards.slice(-visibleSteps)];
+    const rest = extra.slice(slots).reduce((sum,s) => sum + s.supplied, 0);
+    return `<div class="synergy-track recap" aria-label="직전 최고 매출 광물의 추가 수량과 정산 효과">
+        ${shown.map(s => synergyStep(best.id,s)).join("")}
+      </div>
+      <div class="synergy-result">
+        ${rawGem(best.id)}
+        ${extra.length ? `<span>기본 ${base} + 추가 ${bin.count - base}${rest ? ` (기타 ${rest} 포함)` : ""} →</span>` : ""}
+        <b>${bin.count}개 ×${formatter.format(bin.multiplier)}</b>${coinValue(bin.revenue)}
+      </div>`;
+  }
+
+  // Each tick can include several hundred accelerated sales. Keep one live tile per
+  // source and mineral and only paint its final delivered count for that frame.
+  function updateSynergies(track, additions, reduced, fast) {
+    for (const [key, event] of additions) {
+      let tile = track.querySelector(`[data-key="${key}"]`);
+      const fresh = !tile;
+      if (fresh) {
+        const full = track.childElementCount === visibleSteps;
+        if (full) track.firstElementChild.remove();
+        if (!fast && !reduced && additions.size === 1) {
+          // A centered row shifts half a slot until the oldest tile leaves.
+          const shift = full ? "calc(100% + var(--step-gap))" : "calc(50% + var(--step-gap) / 2)";
+          for (const previous of track.children) {
+            previous.animate([{translate:shift}, {translate:"0px"}], {duration:90, easing:"ease-out"});
+          }
+        }
+        track.insertAdjacentHTML("beforeend", synergyStep(event.mineral, event));
+        tile = track.lastElementChild;
+      } else {
+        if (event.supplied >= 100) tile.classList.add("triple");
+        tile.querySelector("b").textContent = "+" + event.supplied;
+      }
+      if (reduced || fast) continue;
+      const target = fresh ? tile : tile.querySelector(".step-units");
+      target.getAnimations().forEach(a => a.cancel());
+      target.animate(fresh ? [
+        { opacity:0, transform:"translateY(7px) scale(.88)" },
+        { opacity:1, transform:"translateY(-2px) scale(1.06)", offset:.62 },
+        { opacity:1, transform:"none" },
+      ] : [{ transform:"scale(1.24)", color:"#fff" },{ transform:"none" }],
+      { duration:fresh ? 205 : 170, easing:"ease-out" });
+    }
   }
 
   function trafficView(state) {
@@ -136,10 +224,11 @@
         <div class="revenue-box"><span class="money-label">${last ? "직전 매출" : "이번 매출"}</span><strong>${coinValue(last?.revenue ?? 0, "batch-revenue")}</strong></div>
       </div>
       <div class="combo-lane">
+        ${synergyView(last)}
         <div id="effect-callout"></div>
         <span id="press-combo" class="press-combo" role="img" hidden></span></div>
       <div id="machine" class="machine" data-belt-phase="loading">
-        <div class="line-modules" aria-label="설치한 설비">${state.owned.map(item => ownedIcon(item, true, ready)).join("")}</div>
+        <div class="line-modules" aria-label="설치한 설비 ${state.owned.length}/${state.capacity}">${state.owned.map(item => ownedIcon(item, true, ready)).join("")}${"<i class='vacant-bay' aria-hidden='true'></i>".repeat(state.capacity - state.owned.length)}</div>
         <img class="stage-hopper" src="assets/pixel/hopper.png" alt="">
         <div class="press-drive">${toolIcon("flywheel")}</div>
         <img class="stage-crusher" src="assets/pixel/crusher.png" alt="">
@@ -153,17 +242,23 @@
         <div id="press-feedback" class="press-feedback"></div>
         <span id="return-signal" class="return-signal" hidden></span>
         <span class="return-route" aria-hidden="true"></span>
-        <div class="machine-caption">${rawGem("rough")}<span id="ore-mode">투입</span><strong id="ore-count">0 / ${RULES.oreCount}</strong></div>
+        ${state.phase === "sorting" && state.augments.some(a=>a.mods.roulette)
+          ? `<b id="gold-roll" class="gold-roll">${rawGem("pyrite")}<span>×1</span></b>` : ""}
+        <div class="machine-caption">${rawGem("rough")}<span id="ore-mode">투입</span><strong id="ore-count">0 / ${RULES.oreCount}</strong>
+          ${state.reservation ? `<b class="reserved">${rawGem(state.reservation)} ×3 예약</b>` : ""}
+          ${state.carry && ready ? `<b class="reserved">${rawGem("malachite")} 이월 +${state.carry}</b>` : ""}</div>
       </div>
       <div class="bins" aria-label="광물 분류통">
         ${state.minerals.map(m => binView(m, state.owned.some(item => item.id === m.id + "-bin"), state.threshold, last?.bins[m.id])).join("")}
       </div>
-      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item => ownedIcon(item, false, ready)).join("")}</div>
+      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item => ownedIcon(item, false, ready, state.refeed)).join("")}</div>
       <div id="owned-detail" role="tooltip" hidden></div>
       <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>${toolIcon("shop","sign-icon")}설비 상점 ${key("S")}</button>
         <button type="button" class="odds-toggle" data-action="odds" aria-controls="line-odds" aria-expanded="false">확률표</button>
         ${controlView(state)}</div>
-      <div id="line-odds" class="ore-odds" hidden>${oreOdds(state.minerals)}</div>
+      <div id="line-odds" class="ore-odds" hidden>${oreOdds(state.minerals)}
+        ${state.refeed ? `<div class="crystal-odds">자수정 재투입 · ${crystalOdds(state.refeed)}</div>` : ""}
+      </div>
     </section>`;
   }
 
@@ -183,7 +278,47 @@
       </span>`).join("")}`;
   }
 
+  function slotControls(state) {
+    const { owned, capacity, expansionCost, kitInstalled } = state;
+    const bays = Array.from({ length: capacity }, (_, i) =>
+      `<span class="bay ${i === capacity - 1 && kitInstalled ? "kit-bay" : ""}" title="${owned[i]?.name ?? "빈 칸"}">${owned[i] ? toolIcon(owned[i].id) : ""}</span>`);
+    return `<div class="bay-status"><b>설비 ${owned.length}/${capacity}</b>
+      <div class="bay-strip">${bays.join("")}</div>${kitInstalled ? '<em>장착대 +1</em>' : ""}</div>
+      ${expansionCost === null ? `<strong class="bay-limit">직접 확장 완료</strong>` :
+        `<button type="button" class="action expand-bay" data-action="expand" ${state.cash < expansionCost ? "disabled" : ""}>
+          칸 확장 +1 ${coinValue(expansionCost)}</button>`}`;
+  }
+
+  function motorControls(state) {
+    if (!state.augments.some(a => a.id === "motor")) return "";
+    const targets = state.owned.filter(item => item.motorKey);
+    const full = !state.motor && state.owned.length === state.capacity;
+    return `<div class="motor-bar">${toolIcon("augments/motor")}<b>대형 모터</b>
+      <span>${!targets.length ? "복제 설비 필요" : full ? "빈 칸 1개 필요" : "추가 납품 ×2 · 1칸 사용"}</span>
+      ${targets.map(t => `<button type="button" data-action="motor" data-id="${t.id}"
+        aria-pressed="${state.motor === t.id}" ${full ? "disabled" : ""}>${t.name}${state.motor === t.id ? " · 해제" : ""}</button>`).join("")}</div>`;
+  }
+
+  function swapView(state) {
+    const item = state.offers.find(o => o.id === swapChoice.id);
+    const old = state.owned.find(o => o.id === swapChoice.retired);
+    const preview = old && run.previewSwap(item.id, old.id);
+    return `<section class="shop exchange">
+      <div class="shop-heading"><h2 id="market-title">소각할 설비 선택</h2>
+        <button type="button" class="action secondary" data-action="cancel-swap">취소 ${key("Esc")}</button></div>
+      <div class="ore-odds">${oreOdds(state.minerals, preview)}</div>
+      <div class="replacement-grid">${state.owned.map(o =>
+        `<button type="button" data-action="retire" data-id="${o.id}" aria-pressed="${old === o}">
+          ${toolIcon(o.id)}<b>${o.name}</b><span>${o.effect}</span></button>`).join("")}</div>
+      <div class="shop-footer">
+        <div class="swap-summary"><b>${old ? old.name + " 소각" : "기존 설비 1개"} → ${item.name}</b>
+        <span>${item.effect} · 소각 시 환불 없음</span></div>
+        <button type="button" data-action="confirm-swap" class="action" ${old ? "" : "disabled"}>소각 후 구매 ${coinValue(item.cost)}</button>
+      </div></section>`;
+  }
+
   function shopView(state, reveal) {
+    if (swapChoice) return swapView(state);
     return `<section class="shop">
       <div class="shop-heading"><h2 id="market-title" class="shop-sign">${toolIcon("shop","sign-icon")}설비 상점</h2>
         <strong class="market-wallet" aria-label="잔액">${coinValue(state.cash, "market-cash")}</strong>
@@ -197,30 +332,49 @@
           const disabled = installed || shortfall > 0;
           const price = installed ? `<span class="installed-check">✓ 구매 완료</span>` : coinValue(item.cost);
           const status = installed ? '<span class="sold-stamp" aria-hidden="true">SOLD OUT</span>'
-            : shortfall ? `<span class="shop-shortfall">${coinValue(shortfall)} 부족</span>` : "";
+            : shortfall ? `<span class="shop-shortfall">${coinValue(shortfall)} 부족</span>`
+            : item.needsSwap ? '<span class="swap-tag">교체</span>' : "";
           return `<button type="button" class="shop-card ${installed ? "purchased" : ""}" style="--slot:${index}"
               data-action="buy" data-id="${item.id}" title="${item.effect}" ${disabled ? "disabled" : ""}>
             <span class="shop-card-top">${price}${key(index + 1)}</span>
             <span class="equipment-plate">${toolIcon(item.id)}${status}</span>
             <span class="shop-card-title">${item.name}</span>
-            <span class="shop-card-effect effect-row">${item.effect}</span>
+            <span class="shop-card-effect effect-row">${item.effect}${item.slots ? ` · 평균의 ${RULES.kitRate}% 이상` : ""}</span>
           </button>`;
         }).join("")}
       </div>
       <div class="shop-footer">
-        <small>설비 3개마다 다음 턴부터 가격 2배</small>
-        <button type="button" class="action reroll-button" data-action="shop-reroll" ${state.canRerollShop ? "" : "disabled"}>${rerollIcon}상품 리롤 ${coinValue(state.shopRerollCost)}</button>
+        ${slotControls(state)}
+        <button type="button" class="action reroll-button" data-action="shop-reroll" ${state.canRerollShop ? "" : "disabled"}>${rerollIcon}상품 리롤 ${state.shopRerollCost ? coinValue(state.shopRerollCost) : "무료"}</button>
       </div>
+      ${motorControls(state)}
+      <small class="shop-info">${state.history.length ? `최근 ${Math.min(state.history.length, RULES.roundLength)}턴 평균 ${money(Math.round(state.average))} · ` : ""}${state.expansionCost !== null ? `확장 ${state.expansionRate}% (최저 ${money(state.expansionFloor)}) · ` : ""}
+        설비 3개마다 다음 턴부터 가격 2배${state.augments.some(a=>a.id==="dual") ? " · 이중 승인 −2칸" : ""}${state.augments.some(a=>a.id==="clearance") ? ` · 재고 털이 +${Math.min(3,state.paidRolls)}개` : ""}</small>
     </section>`;
+  }
+
+  function awardText(bonus) {
+    return bonus.unitGain ? " 단가 +" + bonus.unitGain : " ×" + formatter.format(bonus.factor);
+  }
+
+  function sourceDetails(batch) {
+    return `<details class="source-details"><summary>${money(batch.revenue)}</summary>
+      ${MINERALS.filter(m => batch.bins[m.id].count).map(({id,name}) => {
+        const bin = batch.bins[id];
+        return `<div><b>${name} ${bin.count}개 · ${money(bin.revenue)}</b>
+          ${batch.contributions[id].map(s => s.sourceId
+            ? `${sourcesById.get(s.sourceId).name} +${s.supplied}` : `기본 ${s.supplied}`).join(" · ")}
+          ${batch.bonuses.filter(b=>b.id===id).map(b=>`<br>${sourcesById.get(b.sourceId).name}${awardText(b)}`).join("")}</div>`;
+      }).join("")}</details>`;
   }
 
   function historyView(state) {
     if (!state.history.length) return "";
     return `<details class="history">
       <summary>가동 기록 <span>${state.history.length}턴</span></summary>
-      <div class="log-wrap"><table><thead><tr><th>턴</th><th>구매한 설비</th><th>잭팟</th><th>가장 많이 모은 광물</th><th>매출</th></tr></thead>
+      <div class="log-wrap"><table><thead><tr><th>턴</th><th>구매한 설비</th><th>잭팟</th><th>가장 많이 모은 광물</th><th>매출 · 수량 내역</th></tr></thead>
       <tbody>${[...state.history].reverse().map(batch =>
-        `<tr><td>${batch.turn}</td><td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td><td>${batch.jackpots}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td><td>${MINERALS.filter(m => batch.bins[m.id].count === batch.largestBatch).map(m => m.name + " " + batch.largestBatch + "개 ×" + formatter.format(batch.bins[m.id].multiplier)).join(", ")}</td><td>${money(batch.revenue)}</td></tr>`
+        `<tr><td>${batch.turn}</td><td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td><td>${batch.jackpots}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td><td>${MINERALS.filter(m => batch.bins[m.id].count === batch.largestBatch).map(m => m.name + " " + batch.largestBatch + "개 ×" + formatter.format(batch.bins[m.id].multiplier)).join(", ")}</td><td>${sourceDetails(batch)}</td></tr>`
       ).join("")}</tbody></table></div>
     </details>`;
   }
@@ -332,6 +486,12 @@
     const current = document.activeElement;
     const scroll = market.querySelector(".shop")?.scrollTop ?? 0;
     market.innerHTML = shopView(state, reveal);
+    if (swapChoice) {
+      const selected = market.querySelector('[aria-pressed="true"]');
+      (selected ?? market.querySelector("[data-action=cancel-swap]")).focus({preventScroll:true});
+      if (selected) market.querySelector(".shop").scrollTop = scroll;
+      return;
+    }
     market.querySelector(".shop").scrollTop = scroll;
     const odds = market.querySelector(".ore-odds");
     const shelf = market.querySelector(".shop-options");
@@ -630,14 +790,17 @@
       for (const id of new Set(event.effects)) {
         const active = read("active-" + id);
         if (!active) continue;
-        names.push(active.textContent.trim());
-        icons.push(active.querySelector("img").cloneNode());
+        if (!event.adjustment && id !== event.sourceId) {
+          names.push(active.textContent.trim());
+          icons.push(active.querySelector("img").cloneNode());
+        }
         active.getAnimations().forEach(a => a.cancel());
         if (!motionPreference.matches) active.animate([{ backgroundColor: "#ffbf3d", scale: 1.12 }, { scale: 1 }], { duration: 440 });
       }
+      if (!names.length && !event.returned) return;
       const callout = read("effect-callout");
       callout.getAnimations().forEach(a => a.cancel());
-      const extra = event.returned ? " ↶ 재투입 " + event.returned : event.source !== "원석" ? " +1" : "";
+      const extra = event.returned ? " ↶ 재투입 " + event.returned : "";
       callout.replaceChildren(...icons.slice(0, 3), names.join(" + ") + extra);
       callout.animate([{ opacity: 1 }, { opacity: 1, offset: .76 }, { opacity: 0 }], { duration: 1050 });
     }
@@ -687,6 +850,10 @@
     const oreCount = read("ore-count");
     const oreMode = read("ore-mode");
     const returnSignal = read("return-signal");
+    const track = read("synergy-track");
+    const gold = read("gold-roll");
+    let cascadeShown = false;
+    const additions = new Map();
     const flights = new Map();
     const reduced = motionPreference.matches;
     const { seed, turn, threshold } = run.snapshot();
@@ -717,6 +884,7 @@
     let cracks = 0;
     let loaded = 0;
     let refeedStarted = false;
+    let refeedChance;
     let returnedIndex = 0;
     let lastStatus = "";
     let crackedAt = -Infinity;
@@ -732,7 +900,7 @@
       render(true);
       if (state.phase === "reward" || state.phase === "complete") showRound(state, true);
       announcement.textContent = "정산 완료. 매출 " + money(result.revenue) + "."
-        + (result.capped ? " 자수정 999개 정산." : "")
+        + (result.capped ? " 광물 999개 정산." : "")
         + (state.phase === "ready" ? " " + state.turn + "턴 가동 준비." : "")
         + (state.phase === "buildup" ? " 증강을 선택하세요." : "")
         + (state.phase === "reward" ? " 라운드 승리. 증강을 선택하세요." : "");
@@ -812,6 +980,7 @@
       }
       const fastSales = new Map();
       let lastFastSale;
+      let capEvent;
       let lastNormalCombo;
       let jackpot;
       while (timeline.cues[cueIndex]?.tick <= tick) {
@@ -820,6 +989,11 @@
         const audible = !frame.fast && !document.hidden && age < TIMING.saleGap;
         if (cue.kind === "crack") {
           cracks = cue.event.index;
+          if (gold && cue.event.roulette != null) {
+            gold.lastElementChild.textContent = cue.event.roulette ? "×" + cue.event.roulette : "미당첨";
+            gold.classList.toggle("struck", cue.event.mineral === "pyrite");
+          }
+          refeedChance = cue.event.refeedChance;
           crackedAt = cue.tick;
           if (!frame.fast) {
             if (audible) audio.crack(cracks);
@@ -833,6 +1007,17 @@
         } else if (cue.kind === "launch" && !reduced && !frame.fast) {
           flights.set(cue.launch, flightFor(station, machine, cue.event, cue.launch));
         } else if (cue.kind === "sale") {
+          const sale = cue.event;
+          if (sale.capped) capEvent = sale;
+          if (sale.sourceId) additions.set(sale.mineral + "/" + sale.sourceId, sale);
+          if (sale.adjustment) {
+            const sourceId = sale.effects[0];
+            if (sourceId === "roulette" && gold) gold.remove();
+            if (sourceId !== "cascade" || !cascadeShown) {
+              additions.set(sale.mineral + "/" + sourceId, {...sale, sourceId});
+              if (sourceId === "cascade") cascadeShown = true;
+            }
+          }
           flights.get(cue.launch)?.gem.remove();
           flights.delete(cue.launch);
           refeedStarted ||= cue.event.returned > 0;
@@ -843,10 +1028,14 @@
           } else {
             const recent = !document.hidden && age < TIMING.saleGap * 3;
             showSale(cue.event, recent, threshold);
-            if (recent && cue.level >= 3) lastNormalCombo = cue;
+            if (recent && (cue.level >= 3 || sale.adjustment)) lastNormalCombo = cue;
             audio.land(cue.level, audible);
           }
         }
+      }
+      if (additions.size) {
+        updateSynergies(track, additions, reduced, frame.fast);
+        additions.clear();
       }
       machine.dataset.cracks = cracks;
       if (!loading) {
@@ -854,20 +1043,21 @@
         oreCount.textContent = cracks > RULES.oreCount
           ? formatter.format(cracks - RULES.oreCount) : cracks + " / " + RULES.oreCount;
       }
-      const capped = lastFastSale?.event.capped;
+      const capped = !!capEvent;
       for (const cue of [...fastSales.values()].sort((a,b) => a.tick - b.tick)) {
-        showSale(cue.event, capped && cue === lastFastSale && !document.hidden, threshold);
+        showSale(cue.event, (capped || cue.event.adjustment) && cue === lastFastSale && !document.hidden, threshold);
       }
       const combo = lastFastSale ?? lastNormalCombo;
       if (capped || jackpot) {
         audio.jackpot();
-        showFactor(capped ? lastFastSale.event : jackpot);
-      } else if (combo && (!frame.fast || combo.event.count % 5 === 0)) showFactor(combo.event);
+        showFactor(capEvent ?? jackpot);
+      } else if (combo && (!frame.fast || combo.event.adjustment || combo.event.count % 5 === 0)) showFactor(combo.event);
       if (capped) {
         machine.dataset.capped = "true";
-        announcement.textContent = "자수정 999개. 연쇄를 정산합니다.";
+        announcement.textContent = OreSorting.mineralById[capEvent.mineral].name + " 999개. 연쇄를 정산합니다.";
       }
       const status = machine.dataset.capped === "true" ? "정산 중"
+        : refeedChance !== undefined ? `재투입 · 자수정 ${percent(refeedChance)}`
         : refeedStarted ? (frame.fast ? "고속 재생" : "재투입") : "";
       if (lastStatus !== status) {
         lastStatus = status;
@@ -892,15 +1082,70 @@
     requestAnimationFrame(draw);
   }
 
-  function dispatch(action, id) {
+  function purchase(id, retired) {
+    if (!run.buy(id, retired)) return;
+    swapChoice = null;
+    if (retired) pendingInstallations.delete(retired);
+    const state = run.snapshot();
+    if (!state.bought.slots) pendingInstallations.add(id);
+    announcement.textContent = state.bought.name + " 설치 완료. 설비 " + state.capacity + "칸.";
+    render();
+    confirmCard(market, id);
+  }
+
+  function approveDual(state) {
+    const rewards = state.picks.filter(a => a.id !== "dual");
+    const needed = state.dualDrops;
+    dual.innerHTML = `<form><h2 id="dual-title">이중 승인 · 설비 한도 −2칸</h2>
+      <div class="dual-rewards">${rewards.map(a=>`<div>${toolIcon(a.art)}<b>${a.name}</b><span>${a.effect}</span></div>`).join("")}</div>
+      ${state.motor ? "<p>대형 모터 연결이 해제됩니다.</p>" : ""}
+      ${needed ? `<p>소각할 설비 ${needed}개 선택 · 환불 없음</p><div class="dual-retire">
+       ${state.owned.map(o=>`<label><input type="checkbox" value="${o.id}">${toolIcon(o.id)}${o.name}</label>`).join("")}</div>` : ""}
+      <footer><button class="action secondary" type="button" autofocus>취소</button>
+      <button class="action" type="submit" ${needed ? "disabled" : ""}>${needed ? "소각 후 " : ""}두 장 승인</button></footer></form>`;
+    const form = dual.querySelector("form");
+    const selected = () => [...form.querySelectorAll("input:checked")].map(input=>input.value);
+    form.querySelector("button").onclick = () => dual.close();
+    form.onchange = () => {
+      const full = selected().length === needed;
+      form.querySelector("[type=submit]").disabled = !full;
+      for (const input of form.querySelectorAll("input")) input.disabled = full && !input.checked;
+    };
+    form.onsubmit = e => {
+      e.preventDefault();
+      const ids = selected();
+      if (ids.length !== needed) return;
+      dual.close();
+      dispatch("augment", "dual", ids);
+    };
+    dual.showModal();
+  }
+
+  function dispatch(action, id, drops) {
+    if (dual.open) return;
     if (augmentConfirming || augmentExchange || marketExit) return;
+    if (market.open && swapChoice) {
+      if (action === "confirm-swap" && swapChoice.retired) purchase(swapChoice.id, swapChoice.retired);
+      else if (action === "retire") {
+        swapChoice.retired = id;
+        refreshMarket(run.snapshot());
+      } else if (action === "cancel-swap" || action === "close-shop") {
+        const { id: original } = swapChoice;
+        swapChoice = null;
+        refreshMarket(run.snapshot());
+        market.querySelector(`[data-id="${original}"]`)?.focus();
+      }
+      return;
+    }
     if (action === "home-start" && atHome) {
       atHome = false;
       audio.beginBatch();
       render(true);
     } else if (action === "augment" && !atHome) {
-      const { phase, picks } = run.snapshot();
-      if (!run.chooseAugment(id)) return;
+      const state = run.snapshot();
+      const { phase, picks } = state;
+      if (id === "dual" && !drops) return approveDual(state);
+      if (!run.chooseAugment(id, drops)) return;
       augmentConfirming = true;
       announcement.textContent = picks.find(pick => pick.id === id).name + " 선택 완료.";
       confirmCard(app, id, "승인", () => {
@@ -924,11 +1169,24 @@
       closeMarket();
     } else if (action === "shop-reroll" && market.open) {
       rerollMarket();
-    } else if (action === "buy" && market.open && !stockExchange && run.buy(id)) {
-      pendingInstallations.add(id);
-      announcement.textContent = run.snapshot().bought.name + " 설치 완료.";
+    } else if (action === "motor" && market.open && !stockExchange) {
+      if (run.connectMotor(run.snapshot().motor === id ? null : id)) {
+        render();
+        audio.shopPurchase(0);
+      }
+    } else if (action === "expand" && market.open && !stockExchange && run.expandSlots()) {
       render();
-      confirmCard(market, id);
+      audio.shopPurchase(0);
+      announcement.textContent = `설비 ${run.snapshot().capacity}칸으로 확장 완료.`;
+      market.querySelector(".bay-strip").classList.add("expanded");
+    } else if (action === "buy" && market.open && !stockExchange) {
+      const state = run.snapshot();
+      const offer = state.offers.find(o => o.id === id);
+      if (!offer || offer.sold || offer.cost > state.cash) return;
+      if (offer.needsSwap) {
+        swapChoice = { id };
+        refreshMarket(state);
+      } else purchase(id);
     } else if (action === "start" && !market.open) {
       void startSorting();
     } else if (action === "skip") {
@@ -1050,17 +1308,18 @@
   });
   market.addEventListener("cancel", event => {
     event.preventDefault();
-    closeMarket();
+    dispatch("close-shop");
   });
   market.addEventListener("close", () => {
     if (market.open) return;
+    swapChoice = null;
     resetMarketExit();
     revealInstallations();
     app.querySelector("[data-action=shop]:enabled")?.focus({ preventScroll: true });
   });
 
   document.addEventListener("keydown", event => {
-    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (dual.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") hideDetail();
     if (atHome) {
       if (event.code === "Space") {
