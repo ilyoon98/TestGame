@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>첫 턴 가공 실험 · 광석 선별소</title>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    main { width:min(1000px,92%); margin:clamp(20px,3vh,46px) auto; word-break:keep-all; }
+    h1 { font-size:clamp(1.7rem,4vw,2.5rem); letter-spacing:-.055em; }
+    p { margin:10px 0 24px; line-height:1.8; font-size:.94rem; }
+    section { display:grid; grid-template-columns:repeat(2,1fr); gap:18px; }
+    article { border:2px solid var(--ink); background:var(--paper); box-shadow:4px 4px #b4c1a8; }
+    header { display:flex; align-items:center; gap:14px; background:#dbe6d2; padding:12px 18px; border-bottom:1px solid #859881; }
+    img { width:90px; height:72px; object-fit:contain; image-rendering:pixelated; }
+    small { color:#395b50; font-weight:700; }
+    h2 { font-size:1.28rem; margin-top:4px; }
+    ol { margin:14px 16px 14px 40px; padding:0; font-size:.94rem; line-height:1.95; }
+    li::marker { color:#627b6c; font-weight:bold; font-variant-numeric:tabular-nums; }
+    footer { display:flex; flex-wrap:wrap; align-items:center; gap:14px; margin:12px 16px 16px; }
+    footer a { padding:9px 15px; text-decoration:none; font-size:.93rem; border:2px solid; background:#f4bd57; box-shadow:0 3px var(--ink); font-weight:800; }
+    footer a:is(:hover,:focus-visible) { background:#ffda8e; }
+    footer a:active { transform:translateY(2px); box-shadow:0 1px var(--ink); }
+    details { font-size:.86rem; line-height:1.7; }
+    summary { cursor:pointer; color:#285e49; font-weight:bold; }
+    @media(max-width:810px) { section { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>첫 턴 가공 실험</h1>
+    <p>원하는 광물을 골라 새 탭에서 열고 <kbd>Space</kbd>로 시작하세요. 첫 증강은 모두 <kbd>1</kbd>입니다.<br>
+      아래 순서대로 설정한 뒤 <kbd>Space</kbd>로 가동하고, 다음 증강이 뜨면 <kbd>R</kbd>로 매출 명세서를 확인하세요.</p>
+    <section aria-label="고정 시드 네 가지">
+      <article>
+        <header><img src="../assets/pixel/precision.png" alt=""><div><small>방해석 · 시드 196</small><h2>정확히 10개 납품하기</h2></div></header>
+        <ol>
+          <li><kbd>1</kbd> 빈자리 수당</li>
+          <li><kbd>S</kbd> 상점 → <kbd>4</kbd> 방해석 전용 통 → <kbd>Esc</kbd></li>
+          <li><kbd>1</kbd> 방해석 → <kbd>2</kbd> 정량 납품</li>
+        </ol>
+        <footer><a target="_blank" rel="noopener" href="../index.html?seed=196">방해석 시작 ↗</a>
+          <details><summary>첫 턴 매출 비교</summary>빈 칸 3개로 7개 → 10개, 정량 납품 ×24<br>기본 3,033원 → 가공 36,033원</details></footer>
+      </article>
+      <article>
+        <header><img src="../assets/pixel/fresh.png" alt=""><div><small>공작석 · 시드 18</small><h2>6~12개로 다섯 배 받기</h2></div></header>
+        <ol>
+          <li><kbd>1</kbd> 녹색 광맥</li>
+          <li><kbd>S</kbd> 상점 → <kbd>2</kbd> 공작석 전용 통 → <kbd>Esc</kbd></li>
+          <li><kbd>2</kbd> 공작석 → <kbd>2</kbd> 제철 출하</li>
+        </ol>
+        <footer><a target="_blank" rel="noopener" href="../index.html?seed=18">공작석 시작 ↗</a>
+          <details><summary>첫 턴 매출 비교</summary>5개에 녹색 광맥으로 1개 추가<br>기본 272원 → 가공 782원</details></footer>
+      </article>
+      <article>
+        <header><img src="../assets/pixel/facet.png" alt=""><div><small>자수정 · 시드 37</small><h2>희귀 표본으로 3개 만들기</h2></div></header>
+        <ol>
+          <li><kbd>1</kbd> 희귀 표본</li>
+          <li><kbd>S</kbd> 상점 → <kbd>2</kbd> 자수정 전용 통 → <kbd>Esc</kbd></li>
+          <li><kbd>3</kbd> 자수정 → <kbd>2</kbd> 결정 절단</li>
+        </ol>
+        <footer><a target="_blank" rel="noopener" href="../index.html?seed=37">자수정 시작 ↗</a>
+          <details><summary>첫 턴 매출 비교</summary>1개에 희귀 표본으로 2개 추가<br>기본 148원 → 가공 171원</details></footer>
+      </article>
+      <article>
+        <header><img src="../assets/pixel/casting.png" alt=""><div><small>황철석 · 시드 10</small><h2>두 번째 황철석에서 4개 더 받기</h2></div></header>
+        <ol>
+          <li><kbd>1</kbd> 첫 결정 복제</li>
+          <li><kbd>S</kbd> 상점 → <kbd>2</kbd> 황철석 전용 통 → <kbd>Esc</kbd></li>
+          <li><kbd>4</kbd> 황철석 → <kbd>2</kbd> 금괴 주조</li>
+        </ol>
+        <footer><a target="_blank" rel="noopener" href="../index.html?seed=10">황철석 시작 ↗</a>
+          <details><summary>첫 턴 매출 비교</summary>기본 황철석 2개에 주조로 4개 추가<br>기본 210원 → 가공 764원</details></footer>
+      </article>
+    </section>
+    <p>같은 시드를 다시 열고 마지막 설정에서 <kbd>1</kbd> 기본 판매를 선택해 두 매출을 비교해 보세요.</p>
+  </main>
+</body>
+</html>

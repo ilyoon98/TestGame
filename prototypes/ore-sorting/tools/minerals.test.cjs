@@ -39,6 +39,40 @@ test("공작석은 원석을 소모하지 않고 이월된다. 영원한 성장�
   assert.equal(b.events.filter(e=>e.type==="crack").length,10);
   assert.equal(batch(pile(10),["evergreen","overgrowth"],5,b.nextCarry).bins.malachite.count,9);
 });
+
+test("이월 및 이월로 생긴 추가 납품은 프레스 발사 없이 첫 파쇄 전에 도착한다",()=>{
+  const b=batch(pile(10),["evergreen","overgrowth","greenhouse","reaction","bonus"],2,96);
+  const line=new ConveyorTimeline(b.events);
+  assert.equal(line.rockCount,10);
+  const stock=line.cues.filter(c=>c.event.fromCarry);
+  assert.ok(stock.length>96);
+  assert.ok(stock.every(c=>c.kind==="sale" && c.tick<line.crackTick(1)));
+  assert.ok(line.frame(stock[0].tick).stock);
+  assert.ok(!line.frame(line.crackTick(1)).stock);
+  assert.ok(line.cues.every(c=>Number.isFinite(c.tick)));
+  assert.deepEqual(line.cues.filter(c=>c.kind==="sale").map(c=>c.event),b.events.filter(e=>e.type==="sale"));
+  assert.ok(b.recycled>0);
+});
+
+test("이월로 999개를 채운 턴은 가짜 원석이나 피스톤 동작 없이 정산한다",()=>{
+  const b=batch(pile(10),["evergreen","overgrowth","greenhouse","mass","cascade"],20,969);
+  const line=new ConveyorTimeline(b.events);
+  assert.equal(b.bins.malachite.count,999);
+  assert.equal(b.bins.malachite.revenue,999*5*50*2);
+  assert.equal(b.nextCarry,499);
+  assert.equal(line.rockCount,0);
+  assert.equal(b.rawCounts.calcite,0);
+  assert.equal(line.cues.length,1000);
+  assert.ok(line.cues.every(c=>c.kind==="sale" && Number.isFinite(c.tick)));
+  assert.ok(line.endTick < 60*6);
+  assert.ok(line.endTick-line.cues.at(-1).tick>=90);
+  for(let tick=0;tick<=line.endTick;tick++){
+    const frame=line.frame(line.playbackTick(tick));
+    assert.equal(frame.travel,0);
+    assert.equal(frame.piston,0);
+    assert.equal(frame.kick,0);
+  }
+});
 test("같은 시드에서 이월과 과잉 번식은 가동과 정산마다 한 번만 적용된다",()=>{
   const r=new OreSortingRun(1416);
   assert.ok(r.chooseAugment("evergreen"));

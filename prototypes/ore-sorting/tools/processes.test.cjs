@@ -15,6 +15,30 @@ function batch(ores, ids, context = {}, turn = 1) {
   return result;
 }
 
+test("가공 실험의 네 시드에서 기본 판매와 특수 가공 매출을 재현한다", () => {
+  const guide = require("node:fs").readFileSync(require("node:path").join(__dirname,"playtest.html"),"utf8");
+  const cards = [...guide.matchAll(/<article>([\s\S]*?)<\/article>/g)];
+  assert.equal(cards.length,4);
+  for (const [,card] of cards) {
+    const seed = Number(card.match(/\?seed=(\d+)/)[1]);
+    const slot = Number(card.match(/상점 → <kbd>(\d)<\/kbd>/)[1]);
+    const totals = [false,true].map(enabled => {
+      const run = new OreSortingRun(seed);
+      const pick = run.snapshot().picks[0];
+      assert.ok(card.includes(pick.name));
+      assert.ok(run.chooseAugment(pick.id));
+      const item = run.snapshot().offers[slot-1];
+      assert.ok(card.includes(item.name));
+      assert.ok(card.includes(PROCESSES[item.id].name));
+      assert.ok(run.buy(item.id));
+      assert.ok(run.configureBin(item.id,enabled));
+      assert.ok(run.startSorting());
+      return run.settle().revenue.toLocaleString("ko-KR");
+    });
+    assert.ok(card.includes(`기본 ${totals[0]}원 → 가공 ${totals[1]}원`), `시드 ${seed}`);
+  }
+});
+
 test("정량 납품은 마지막 복제까지 끝난 뒤 정확히 10개면 한 번 발동", () => {
   const items = ["white", "precision", "double", "early"];
   const b = batch(lot(7), items);

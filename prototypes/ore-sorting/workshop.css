@@ -104,10 +104,6 @@
 .synergy-result .coins { color:#ffcf66; }
 .synergy-track:empty + .synergy-result { bottom:25%; }
 .station .press-combo { bottom:-1px; }
-.history .source-details summary { color:#146349; padding:3px 0; white-space:nowrap; }
-.source-details[open] { min-width:185px; max-width:300px; word-break:keep-all; }
-.source-details div { padding:5px 0; }
-.source-details b { display:block; }
 @media(max-width:1100px) {
   .station #effect-callout { top:auto; bottom:1px; translate:none; max-width:52%; font-size:.8rem; }
 }
@@ -166,6 +162,16 @@
   font:900 14px/1 system-ui; color:#63390c; width:15px; height:15px; text-align:center;
 }
 .bin-spark { top:34%; left:17%; width:35%; }
+.process-meter {
+  position:absolute; z-index:3; top:0; right:-3px; min-width:28px; padding:2px 4px;
+  background:#1b3c36; color:#ffefc1; border:1px solid #abc39f; box-shadow:0 2px #132b25;
+  font:800 .79rem/1.15 system-ui,sans-serif; text-align:center; font-variant-numeric:tabular-nums;
+}
+.process-meter[data-state="lit"] { color:#59350e; background:#ffd366; border-color:#7a4c18; }
+.process-meter[data-state="over"] { background:#843f2c; color:#fff6db; border-color:#572911; }
+@media(max-width:900px) {
+  .process-meter { min-width:22px; padding:1px 3px; font-size:.68rem; top:-2px; }
+}
 .process-toggle {
   display:flex; align-items:center; justify-content:center; gap:4px; height:24px; width:67%; margin:0 0 -2px 33%; padding:0;
   background:#f3e5bf; color:#563c20; font-weight:800; font-size:.82rem;
@@ -519,6 +525,28 @@ body { min-height:100dvh; background:linear-gradient(#dee5d9 0,#e9ecdd 260px); }
 
 /* Hanging shop sign and the recessed parts shelf. */
 .market-dialog { --lug:clamp(25px,7%,70px); }
+.shop-options .shop-card { grid-template-columns:minmax(0,1fr); }
+.shop-card .shop-card-top { container-type:inline-size; }
+.shop-card .shop-card-top .coins { font-size:clamp(.76rem,15cqi,1.2rem); }
+.shop-card .shop-card-top .coins.large { font-size:clamp(.68rem,11.8cqi,1.05rem); }
+.shop-card .shop-card-top .coins.huge { font-size:clamp(.65rem,9.6cqi,.96rem); }
+@container (width < 139px) {
+  .shop-card-top .coins.huge ~ kbd { display:none; }
+  .shop-card-top .coins.huge { letter-spacing:-.035em; }
+}
+.shop-shortfall:has(.large) { font-size:.7rem; padding:2px 3px; }
+@media(max-width:880px) {
+  .shop-shortfall:has(.large) { font-size:.64rem; right:2px; gap:2px; }
+  .shop-footer .coins.large { font-size:.81rem; }
+}
+@media(max-width:480px) {
+  .market-dialog .market-wallet .coins.huge { font-size:.7rem; }
+  .station-header .revenue-box .coins.large { font-size:.86rem; }
+  .station-header .revenue-box .coins.huge { font-size:.76rem; }
+  .bin-data .coins.huge,.overview .finances .coins.huge { font-size:.7rem; }
+  .synergy-result:has(.coins.large) { font-size:.71rem; gap:3px; }
+  .synergy-result:has(.coins.huge) > span:not(.gem,.coins) { display:none; }
+}
 .market-dialog::before,.market-dialog::after { z-index:4; bottom:calc(100% - 9px); }
 .shop {
   border:3px solid #162f2e;
@@ -644,6 +672,7 @@ body { min-height:100dvh; background:linear-gradient(#dee5d9 0,#e9ecdd 260px); }
 }
 .return-signal::before { content:"↶"; font:900 1.2em/1 system-ui; }
 .machine[data-speed="fast"] .return-signal::before { content:"◀◀"; font-size:.82em; }
+.machine[data-capped=true] .return-signal::before { content:"✓"; }
 .return-route {
   position:absolute; height:12px; bottom:3.5%; left:max(14%,140px); right:max(14%,108px);
   background:

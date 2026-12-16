@@ -9,6 +9,7 @@
   const market = document.getElementById("market-dialog");
   const dual = document.getElementById("dual-dialog");
   const processing = document.getElementById("process-dialog");
+  const receipt = document.getElementById("receipt-dialog");
   const announcement = document.getElementById("announcement");
   const seedLabel = document.getElementById("seed-label");
   const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -38,7 +39,13 @@
   const coin = `<img class="coin" src="${ASSETS}coin.png" alt="">`;
   const rerollIcon = '<span class="reroll-icon" aria-hidden="true">↻</span>';
   function coinValue(value, id = "", sign = "") {
-    return `<span class="coins">${coin}<span${id ? ' id="' + id + '"' : ""}>${sign}${formatter.format(value)}</span><span class="sr-only">원</span></span>`;
+    return `<span class="coins${value>=1000000?" large":""}${value>=1000000000?" huge":""}">${coin}<span${id ? ' id="' + id + '"' : ""}>${sign}${formatter.format(value)}</span><span class="sr-only">원</span></span>`;
+  }
+
+  function writeAmount(element, amount) {
+    element.textContent = formatter.format(amount);
+    element.parentElement.classList.toggle("large",amount>=1000000);
+    element.parentElement.classList.toggle("huge",amount>=1000000000);
   }
 
   const toolIcon = (id, className = "") => `<img class="${className}" src="${ASSETS}${id}.png" alt="">`;
@@ -81,8 +88,9 @@
     const link = OreLinks.match(candidate, state, retiredId);
     if (!link) return "";
     const { partner, detail, warning } = link;
+    const tag = warning ? "주의" : PROCESSES[candidate.id] ? "가공 시" : "연계";
     return `<span class="link-ticket${warning ? " caution" : ""}" title="${partner.name} · ${detail}">
-      ${toolIcon(partner.art ?? partner.id)}<b>${warning ? "주의" : "연계"}</b>
+      ${toolIcon(partner.art ?? partner.id)}<b>${tag}</b>
       <span>${partner.name}</span><strong>${detail}</strong>
     </span>`;
   }
@@ -108,9 +116,13 @@
 
   function augmentView(state) {
     const reward = state.phase === "reward";
+    const last = state.history.at(-1);
     return `<section class="opening augment-file${reward ? " round-reward" : ""}">
       <div class="opening-intro">
-        ${reward ? `<p class="round-result">STAGE ${state.round} 승리 · ${coinValue(state.checkpoint.goal)} 제출</p>` : ""}
+        ${last ? `<div class="round-notes">
+          ${reward ? `<p class="round-result">STAGE ${state.round} 승리 · ${coinValue(state.checkpoint.goal)} 제출</p>` : ""}
+          <button type="button" class="receipt-open" data-action="receipt" aria-haspopup="dialog">직전 매출 ${coinValue(last.revenue)} ${key("R")}</button>
+        </div>` : ""}
         <h1>증강 선택</h1>
       </div>
       <div class="augment-options">
@@ -147,9 +159,10 @@
     const n = last?.count ?? 0;
     const level = binLevel(n, threshold);
     const premium = mineral.premium ? `${RULES.pyriteBonusRounds}스테이지까지 기본가 +${mineral.premium}원` : "";
-    return `<article class="bin ${n >= threshold ? "hit" : ""} ${installed ? "upgraded" : ""}" id="bin-${id}" style="--gem-tint:${mineral.color};--slots:${threshold}">
+    return `<article class="bin ${n >= threshold ? "hit" : ""} ${mode ? "processing" : installed ? "upgraded" : ""}" id="bin-${id}" style="--gem-tint:${mineral.color};--slots:${threshold}">
       <div class="bin-pocket" aria-hidden="true">
         <img class="bin-tray" src="${ASSETS}bins/${id}-${level}.png" data-level="${level}" alt="">
+        ${mode && state.phase==="sorting" ? `<span class="process-meter" id="meter-${id}">0/${mode.bands[0].at}</span>` : ""}
       </div>
       <div class="bin-spark" aria-hidden="true"></div>
         <div class="bin-head"${premium ? ` title="${premium}"` : ""}>${rawGem(id)}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}
@@ -186,7 +199,7 @@
 
   function synergyView(last) {
     if (!last) return '<div class="synergy-track" id="synergy-track" aria-label="이번 턴 추가 수량과 정산 효과"></div>';
-    const best = MINERALS.reduce((a,b) => last.bins[a.id].revenue >= last.bins[b.id].revenue ? a : b);
+    const best = OreReceipt.report(last).best.mineral;
     const bin = last.bins[best.id];
     const sources = last.contributions[best.id];
     const base = sources.find(s => !s.sourceId)?.supplied ?? 0;
@@ -244,7 +257,9 @@
     const ready = marketAvailable(state.phase);
     return `<section class="station">
       <div class="station-header"><h2>선별 라인</h2><div class="jackpot-goal">★ ${state.threshold}개 JACKPOT ×50</div>
-        <div class="revenue-box"><span class="money-label">${last ? "직전 매출" : "이번 매출"}</span><strong>${coinValue(last?.revenue ?? 0, "batch-revenue")}</strong></div>
+        ${last ? `<button type="button" class="revenue-box receipt-open" data-action="receipt" aria-haspopup="dialog">
+          <span class="money-label">직전 매출 ${key("R")}</span><strong>${coinValue(last.revenue,"batch-revenue")}</strong></button>` :
+          `<div class="revenue-box"><span class="money-label">이번 매출</span><strong>${coinValue(0,"batch-revenue")}</strong></div>`}
       </div>
       <div class="combo-lane">
         ${synergyView(last)}
@@ -269,7 +284,7 @@
           ? `<b id="gold-roll" class="gold-roll">${rawGem("pyrite")}<span>×1</span></b>` : ""}
         <div class="machine-caption">${rawGem("rough")}<span id="ore-mode">투입</span><strong id="ore-count">0 / ${RULES.oreCount}</strong>
           ${state.reservation ? `<b class="reserved">${rawGem(state.reservation)} ×3 예약</b>` : ""}
-          ${state.carry && ready ? `<b class="reserved">${rawGem("malachite")} 이월 +${state.carry}</b>` : ""}</div>
+          ${state.carry ? `<b class="reserved" id="stock-label">${rawGem("malachite")} 이월 ${ready ? "+" + state.carry : `<span id="stock-count">0</span>`}</b>` : ""}</div>
       </div>
       <div class="bins" aria-label="광물 분류통">
         ${state.minerals.map((m,i) => binView(state, m, i, last?.bins[m.id])).join("")}
@@ -303,8 +318,10 @@
 
   function slotControls(state) {
     const { owned, capacity, expansionCost, kitInstalled } = state;
-    const bays = Array.from({ length: capacity }, (_, i) =>
-      `<span class="bay ${i === capacity - 1 && kitInstalled ? "kit-bay" : ""}" title="${owned[i]?.name ?? "빈 칸"}">${owned[i] ? toolIcon(owned[i].id) : ""}</span>`);
+    const bays = Array.from({ length: capacity }, (_, i) => {
+      const item = owned[i] && activeGear(state, owned[i]);
+      return `<span class="bay ${i === capacity - 1 && kitInstalled ? "kit-bay" : ""}" title="${item?.name ?? "빈 칸"}">${item ? toolIcon(item.id) : ""}</span>`;
+    });
     return `<div class="bay-status"><b>설비 ${owned.length}/${capacity}</b>
       <div class="bay-strip">${bays.join("")}</div>${kitInstalled ? '<em>장착대 +1</em>' : ""}</div>
       ${expansionCost === null ? `<strong class="bay-limit">직접 확장 완료</strong>` :
@@ -383,24 +400,108 @@
     return bonus.unitGain ? " 단가 +" + bonus.unitGain : " ×" + formatter.format(bonus.factor);
   }
 
-  function sourceDetails(batch) {
-    return `<details class="source-details"><summary>${money(batch.revenue)}</summary>
-      ${MINERALS.filter(m => batch.bins[m.id].count).map(({id,name}) => {
-        const bin = batch.bins[id];
-        return `<div><b>${name} ${bin.count}개 · ${money(bin.revenue)}</b>
-          ${batch.contributions[id].map(s => s.sourceId
-            ? `${sourcesById.get(s.sourceId).name} +${s.supplied}` : `기본 ${s.supplied}`).join(" · ")}
-          ${batch.bonuses.filter(b=>b.id===id).map(b=>`<br>${sourcesById.get(b.sourceId).name}${awardText(b)}`).join("")}</div>`;
-      }).join("")}</details>`;
+  function sourceBadge(id, label) {
+    const item = sourcesById.get(id);
+    return `<span class="receipt-source">${toolIcon(item.art ?? id)}${item.name} <b>${label}</b></span>`;
+  }
+
+  function rateDetails(subtotal) {
+    const {priceStart, priceSteps, price, factorStart, factorSteps, multiplier} = subtotal;
+    if (!subtotal.count || !(priceSteps.length || factorSteps.length)) return "";
+    const badges = steps => steps.map(s=>sourceBadge(s.sourceId,s.op+formatter.format(s.value))).join("");
+    const label = priceSteps.length && factorSteps.length ? "단가·배율" : priceSteps.length ? "단가" : "배율";
+    return `<details class="receipt-rates"><summary>${label} 계산</summary>
+      ${priceSteps.length ? `<div>${money(priceStart)} ${badges(priceSteps)} = ${money(price)}</div>` : ""}
+      ${factorSteps.length ? `<div>배율 ${factorStart} ${badges(factorSteps)} = ${formatter.format(multiplier)}</div>` : ""}
+    </details>`;
+  }
+
+  function receiptRow(row, open) {
+    const {mineral, bin, initial, extra, sources, awards, subtotal, missed} = row;
+    const excess = subtotal.units - subtotal.count;
+    return `<details name="receipt-rows" class="receipt-row" ${open?"open":""}>
+      <summary>
+        <span>${rawGem(mineral.id)}${mineral.name}</span>
+        <span>${bin.count}개</span>
+        <span>×${formatter.format(bin.multiplier)}</span>
+        ${coinValue(bin.revenue)}
+      </summary>
+      <div class="receipt-detail">
+        <div class="receipt-units">기본 ${initial}개 + 추가 ${extra}개 <b>→ ${bin.count}개</b></div>
+        ${sources.length ? `<div class="receipt-sources">${sources.map(s=>sourceBadge(s.sourceId,"+"+s.supplied)).join("")}</div>` : ""}
+        ${rateDetails(subtotal)}
+        ${excess ? `<div class="overflow-note">초과 생산 · ${bin.count-10}개를 3배로 계산해 ${subtotal.units}개분 정산</div>` : ""}
+        <div class="receipt-line">
+          <span>${subtotal.units}개 × ${money(subtotal.price)} × ${formatter.format(subtotal.multiplier)}</span>
+          ${coinValue(subtotal.revenue)}
+        </div>
+        ${awards.map(b=>`<div class="receipt-line">${sourceBadge(b.sourceId,awardText(b))}${coinValue(b.price,"","+")}</div>`).join("")}
+        ${missed ? `<div class="missed-mode">${sourceBadge(missed.id,"미발동")}${missed.brief}</div>` : ""}
+      </div>
+    </details>`;
+  }
+
+  function showReceipt(turn) {
+    const {phase,history} = run.snapshot();
+    if (phase === "sorting" || !history.length) return;
+    const last = history.at(-1);
+    const batch = turn === undefined ? last : history.find(b=>b.turn===Number(turn));
+    if (!batch) return;
+    const {rows,best,stage,turn:within} = OreReceipt.report(batch);
+    const current = receipt.querySelector("[data-page]:focus")?.dataset.page;
+    receipt.dataset.turn = batch.turn;
+    receipt.innerHTML = `<header>
+      <div><span>STAGE ${stage} · ${within}턴</span><h2 id="receipt-title">매출 명세서</h2></div>
+      <button type="button" class="action secondary" data-close autofocus>닫기 ${key("Esc")}</button>
+    </header>
+    <div class="receipt-total"><span>잭팟 ${batch.jackpots}회 · 재투입 ${formatter.format(batch.recycled)}개</span>${coinValue(batch.revenue)}</div>
+    <section class="receipt-rows" aria-label="광물별 매출">
+      ${rows.map(row=>receiptRow(row,row===best)).join("")}
+    </section>
+    <footer>
+      <button type="button" data-page="-1" ${batch.turn===1?"disabled":""}>← 이전</button>
+      <b aria-live="polite">${batch.turn} / ${last.turn}턴</b>
+      <button type="button" data-page="1" ${batch===last?"disabled":""}>다음 →</button>
+    </footer>`;
+    if (!receipt.open) {
+      hideDetail();
+      receipt.showModal();
+    } else {
+      const button = receipt.querySelector(`[data-page="${current}"]:enabled`);
+      (button ?? receipt.querySelector("[data-close]")).focus({preventScroll:true});
+    }
+    receipt.scrollTop = 0;
+    audio.paperSlide(0);
+  }
+
+  function peakView(history) {
+    const peak = OreReceipt.peak(history);
+    if (!peak) return "";
+    return `<section class="peak-view" aria-label="턴별 매출">
+      <button type="button" class="peak-link" data-action="receipt" data-id="${peak.turn}" aria-haspopup="dialog">
+        최고 매출 · ${peak.turn}턴 ${coinValue(peak.revenue)} <span aria-hidden="true">↗</span>
+      </button>
+      <div class="turn-chart">${history.map(b=>`<button type="button" data-action="receipt" data-id="${b.turn}"
+        class="${b===peak?"peak-bar":""}" style="--height:${b.revenue/peak.revenue*100}%"
+        title="${b.turn}턴 · ${money(b.revenue)}" aria-label="${b.turn}턴 매출 ${money(b.revenue)}" aria-haspopup="dialog">
+        <i></i><span>${b.turn}</span>
+      </button>`).join("")}</div>
+    </section>`;
   }
 
   function historyView(state) {
     if (!state.history.length) return "";
     return `<details class="history">
       <summary>가동 기록 <span>${state.history.length}턴</span></summary>
-      <div class="log-wrap"><table><thead><tr><th>턴</th><th>구매한 설비</th><th>잭팟</th><th>가장 많이 모은 광물</th><th>매출 · 수량 내역</th></tr></thead>
+      <div class="log-wrap"><table><thead><tr><th>턴</th><th>매출 명세서</th><th>잭팟</th><th>가장 많이 모은 광물</th><th>구매한 설비</th></tr></thead>
       <tbody>${[...state.history].reverse().map(batch =>
-        `<tr><td>${batch.turn}</td><td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td><td>${batch.jackpots}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td><td>${MINERALS.filter(m => batch.bins[m.id].count === batch.largestBatch).map(m => m.name + " " + batch.largestBatch + "개 ×" + formatter.format(batch.bins[m.id].multiplier)).join(", ")}</td><td>${sourceDetails(batch)}</td></tr>`
+        `<tr><td>${batch.turn}</td>
+          <td><button type="button" class="log-receipt" data-action="receipt" data-id="${batch.turn}"
+            aria-label="${batch.turn}턴 매출 ${money(batch.revenue)} 명세서" aria-haspopup="dialog" ${state.phase==="sorting"?"disabled":""}>
+            ${coinValue(batch.revenue)} <span aria-hidden="true">↗</span></button></td>
+          <td>${batch.jackpots}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td>
+          <td>${MINERALS.filter(m => batch.bins[m.id].count === batch.largestBatch).map(m => m.name + " " + batch.largestBatch + "개 ×" + formatter.format(batch.bins[m.id].multiplier)).join(", ")}</td>
+          <td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td></tr>`
       ).join("")}</tbody></table></div>
     </details>`;
   }
@@ -415,6 +516,7 @@
         <div>${success ? "제출 완료" : "목표 금액"}${coinValue(state.checkpoint.goal)}</div>
         <div>${success ? "남은 잔액" : "부족한 금액"}${coinValue(success ? state.cash : state.checkpoint.missing)}</div>
       </div>
+      ${peakView(state.history)}
       <div class="closing-actions">
         ${success ? '<button type="button" class="action" data-action="endless">무한 모드 계속</button>' : ""}
         <button type="button" class="action" data-action="retry">같은 시드 다시 ${key("Enter")}</button>
@@ -661,7 +763,7 @@
   function updateRevenue(revenue, amount, coinCount = 0) {
     if (amount <= Number(revenue.dataset.amount ?? 0)) return;
     revenue.dataset.amount = amount;
-    revenue.textContent = formatter.format(amount);
+    writeAmount(revenue, amount);
     if (coinCount && !document.hidden) audio.collectCoins(coinCount);
     if (coinCount && !motionPreference.matches) {
       const total = revenue.parentElement;
@@ -752,7 +854,7 @@
     feedback.querySelector(".coin-pop-fx")?.remove();
 
     if (!reduced) {
-      playPixelFx(feedback, "coin-pop", "coin-pop-fx", 295);
+      if (!event.fromCarry) playPixelFx(feedback, "coin-pop", "coin-pop-fx", 295);
       const tray = bin.querySelector(".bin-tray");
       tray.getAnimations().forEach(a => a.cancel());
       tray.animate([
@@ -767,6 +869,7 @@
       ], { duration: 290 + boost * 18, easing: "ease-out" });
     }
 
+    if (event.fromCarry) return;
     // A low-value sale can follow the jackpot by one tenth of a second.
     // Keep the bigger receipt legible for its whole flight.
     const previous = feedback.querySelector(".landing-coins");
@@ -788,9 +891,29 @@
     payout.animate(frames, { duration: event.jackpot ? 900 : reduced ? 400 : 520, easing: "ease-out" }).onfinish = () => payout.remove();
   }
 
+  function updateProcessMeter(event) {
+    const meter = read("meter-" + event.mineral);
+    if (!meter || event.adjustment) return;
+    const mode = PROCESSES[event.mineral + "-bin"];
+    // A delivery from an augment, a duplicate or a return is never a basic rock.
+    if (mode.copiesRaw && event.sourceId) return;
+    const count = mode.copiesRaw ? event.supplied : event.count;
+    const band = OreSorting.processBand(mode, count);
+    const text = !band ? count + "/" + mode.bands[0].at
+      : band.value ? (mode.copiesRaw ? "+" : "×") + band.value : "초과";
+    if (meter.textContent === text) return;
+    meter.textContent = text;
+    meter.dataset.state = !band ? "waiting" : band.value ? "lit" : "over";
+    if (band?.value && !motionPreference.matches) {
+      meter.getAnimations().forEach(a=>a.cancel());
+      meter.animate([{scale:1.48, backgroundColor:"#fff5b3"}, {scale:1}], {duration:280,easing:"ease-out"});
+    }
+  }
+
   function showSale(event, recent, threshold) {
+    updateProcessMeter(event);
     const revenue = read("batch-revenue");
-    if (recent && !motionPreference.matches) flyRevenue(revenue, event);
+    if (recent && !event.fromCarry && !motionPreference.matches) flyRevenue(revenue, event);
     else updateRevenue(revenue, event.totalRevenue, recent ? rewardCoinCount(event.price) : 0);
     for (const [id, value] of Object.entries(event.updated)) {
       const bin = read("bin-" + id);
@@ -806,7 +929,7 @@
       read("base-" + id).textContent = formatter.format(value.price);
       read("count-" + id).textContent = value.count + "개";
       read("multi-" + id).textContent = "×" + formatter.format(value.multiplier);
-      read("money-" + id).textContent = formatter.format(value.revenue);
+      writeAmount(read("money-" + id), value.revenue);
     }
     if (!recent) return;
     showLanding(read("bin-" + event.destination), event, event.count);
@@ -865,7 +988,7 @@
     audio.beginBatch();
     skipRequested = false;
     render();
-    announcement.textContent = "투입구에서 원석 10개가 차례로 나옵니다.";
+    announcement.textContent = timeline.rockCount ? "투입구에서 원석 10개가 차례로 나옵니다." : "공작석 이월분을 정산합니다.";
     const machine = read("machine");
     machine.style.setProperty("--infeed", (timeline.infeed * 100) + "%");
     const station = machine.closest(".station");
@@ -876,9 +999,15 @@
     const reveal = fracture.querySelector(".revealed");
     const oreCount = read("ore-count");
     const oreMode = read("ore-mode");
+    const stockLabel = read("stock-label");
+    const stockCount = read("stock-count");
     const returnSignal = read("return-signal");
     const track = read("synergy-track");
     const gold = read("gold-roll");
+    if (!timeline.rockCount) {
+      machine.querySelector(".machine-caption").replaceChildren(stockLabel);
+      gold?.remove();
+    }
     let cascadeShown = false;
     const additions = new Map();
     const flights = new Map();
@@ -914,6 +1043,7 @@
     let refeedChance;
     let returnedIndex = 0;
     let lastStatus = "";
+    let stockPulse = -Infinity;
     let crackedAt = -Infinity;
     let finished = false;
 
@@ -949,6 +1079,7 @@
       if (tick === previousTick) { requestAnimationFrame(draw); return; }
       previousTick = tick;
       const frame = timeline.frame(tick);
+      if (stockLabel) stockLabel.hidden = !frame.stock && !!timeline.rockCount;
       machine.dataset.speed = frame.fast ? "fast" : "normal";
       if (frame.phase !== previousPhase) {
         previousPhase = frame.phase;
@@ -1035,6 +1166,9 @@
           flights.set(cue.launch, flightFor(station, machine, cue.event, cue.launch));
         } else if (cue.kind === "sale") {
           const sale = cue.event;
+          if (stockCount && sale.fromCarry && sourcesById.get(sale.sourceId)?.mods.carry) {
+            stockCount.textContent = "+" + sale.supplied;
+          }
           if (sale.capped) capEvent = sale;
           if (sale.sourceId) additions.set(sale.mineral + "/" + sale.sourceId, sale);
           if (sale.adjustment) {
@@ -1049,7 +1183,7 @@
           flights.delete(cue.launch);
           refeedStarted ||= cue.event.returned > 0;
           if (cue.event.jackpot && !document.hidden) jackpot = cue.event;
-          if (frame.fast) {
+          if (frame.fast || sale.fromCarry) {
             fastSales.set(cue.event.destination, cue);
             lastFastSale = cue;
           } else {
@@ -1065,14 +1199,20 @@
         additions.clear();
       }
       machine.dataset.cracks = cracks;
-      if (!loading) {
+      if (!loading && timeline.rockCount) {
         oreMode.textContent = cracks > RULES.oreCount ? "재파쇄" : "파쇄";
         oreCount.textContent = cracks > RULES.oreCount
           ? formatter.format(cracks - RULES.oreCount) : cracks + " / " + RULES.oreCount;
       }
       const capped = !!capEvent;
       for (const cue of [...fastSales.values()].sort((a,b) => a.tick - b.tick)) {
-        showSale(cue.event, (capped || cue.event.adjustment) && cue === lastFastSale && !document.hidden, threshold);
+        const pulse = cue.event.fromCarry && (tick - stockPulse >= 12 || !!jackpot);
+        const recent = (capped || cue.event.adjustment || pulse) && cue === lastFastSale && !document.hidden;
+        if (pulse && recent) {
+          stockPulse = tick;
+          audio.land(cue.level, true);
+        }
+        showSale(cue.event, recent, threshold);
       }
       const combo = lastFastSale ?? lastNormalCombo;
       if (capped || jackpot) {
@@ -1127,7 +1267,7 @@
       <div class="dual-rewards">${rewards.map(a=>`<div>${toolIcon(a.art)}<b>${a.name}</b><span>${a.effect}</span></div>`).join("")}</div>
       ${state.motor ? "<p>대형 모터 연결이 해제됩니다.</p>" : ""}
       ${needed ? `<p>소각할 설비 ${needed}개 선택 · 환불 없음</p><div class="dual-retire">
-       ${state.owned.map(o=>`<label><input type="checkbox" value="${o.id}">${toolIcon(o.id)}${o.name}</label>`).join("")}</div>` : ""}
+       ${state.owned.map(o=>`<label><input type="checkbox" value="${o.id}">${toolIcon(activeGear(state,o).id)}${o.name}${state.specialBins.includes(o.id) ? " · "+activeGear(state,o).name : ""}</label>`).join("")}</div>` : ""}
       <footer><button class="action secondary" type="button" autofocus>취소</button>
       <button class="action" type="submit" ${needed ? "disabled" : ""}>${needed ? "소각 후 " : ""}두 장 승인</button></footer></form>`;
     const form = dual.querySelector("form");
@@ -1188,7 +1328,7 @@
   }
 
   function dispatch(action, id, drops) {
-    if (dual.open || processing.open) return;
+    if (dual.open || processing.open || receipt.open) return;
     if (augmentConfirming || augmentExchange || marketExit) return;
     if (market.open && swapChoice) {
       if (action === "confirm-swap" && swapChoice.retired) purchase(swapChoice.id, swapChoice.retired);
@@ -1253,6 +1393,8 @@
         swapChoice = { id };
         refreshMarket(state);
       } else purchase(id);
+    } else if (action === "receipt" && !market.open) {
+      showReceipt(id);
     } else if (action === "process" && !market.open) {
       showProcessing(id);
     } else if (action === "start" && !market.open) {
@@ -1306,8 +1448,8 @@
     if (stockExchange || !run.rerollShop()) return;
     const shelf = market.querySelector(".shop-options");
     const { cash, goal } = run.snapshot();
-    read("wallet").textContent = formatter.format(cash);
-    read("market-cash").textContent = formatter.format(cash);
+    writeAmount(read("wallet"), cash);
+    writeAmount(read("market-cash"), cash);
     read("goal-progress").style.width = Math.min(100, cash / goal * 100) + "%";
     if (!document.hidden) audio.marketReroll();
     function replace() {
@@ -1365,6 +1507,11 @@
   window.addEventListener("resize", hideDetail);
   window.addEventListener("scroll", hideDetail);
   app.addEventListener("click", handleAction);
+  receipt.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (button?.hasAttribute("data-close")) receipt.close();
+    else if (button?.dataset.page) showReceipt(Number(receipt.dataset.turn) + Number(button.dataset.page));
+  });
   market.addEventListener("click", handleAction);
   app.addEventListener("pointerover", highlightCard);
   app.addEventListener("animationstart", event => {
@@ -1388,6 +1535,14 @@
 
   document.addEventListener("keydown", event => {
     if (dual.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (receipt.open) {
+      if (event.key.toLowerCase() === "r") receipt.close();
+      else if (event.key==="ArrowLeft" || event.key==="ArrowRight") {
+        event.preventDefault();
+        showReceipt(Number(receipt.dataset.turn) + (event.key==="ArrowLeft" ? -1 : 1));
+      }
+      return;
+    }
     if (processing.open) {
       if (event.key === "1" || event.key === "2") {
         event.preventDefault();
@@ -1404,6 +1559,11 @@
       return;
     }
     const state = run.snapshot();
+    if (event.key.toLowerCase() === "r" && !market.open && state.history.length && state.phase !== "sorting") {
+      event.preventDefault();
+      dispatch("receipt");
+      return;
+    }
     if (event.code === "Space" && ["complete", "failed"].includes(state.phase)) {
       event.preventDefault();
       dispatch("new-seed");

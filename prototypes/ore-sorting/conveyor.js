@@ -34,12 +34,14 @@ const ConveyorTimeline = (() => {
     #rushAt;
     #rushEnd;
     #speedup;
+    #stockEnd;
+    #stockFast;
 
     constructor(events) {
       this.#count = events.filter(event => event.type === "crack" && event.returnSource == null).length;
-      this.#loadedAt = (this.#count - 1) * TIMING.loadSpacing + TIMING.loadFall + TIMING.loadBounce;
+      this.#loadedAt = this.#count ? (this.#count - 1) * TIMING.loadSpacing + TIMING.loadFall + TIMING.loadBounce : 0;
       this.#startAt = this.#loadedAt + TIMING.loadHold;
-      this.#infeed = TIMING.frontStart - (this.#count - 1) * TIMING.gap;
+      this.#infeed = TIMING.frontStart - ((this.#count || 10) - 1) * TIMING.gap;
       this.#speed = TIMING.gap / TIMING.feedTicks;
       this.#firstCrack = this.#startAt + Math.ceil((TIMING.crusher - TIMING.frontStart) / this.#speed);
       this.#cracks = [];
@@ -50,8 +52,22 @@ const ConveyorTimeline = (() => {
       let lastLaunch = -Infinity;
       let crack = 0;
       const cues = [];
+      // Stock arrives straight in the bin while the hopper is loading. Give
+      // very large carry-only turns their own short count-up and a cap hold.
+      const stockSize = events.filter(event => event.fromCarry).length;
+      const stockSpan = this.#count ? Math.max(1, this.#loadedAt - 12) : TIMING.fps * 3;
+      const stockGap = Math.min(TIMING.saleGap, stockSpan / Math.max(1, stockSize - 1));
+      this.#stockFast = stockGap < TIMING.saleGap;
+      this.#stockEnd = -1;
+      let stockIndex = 0;
       for (const [eventIndex, event] of events.entries()) {
-        if (event.type === "crack") {
+        if (event.fromCarry) {
+          const tick = 8 + Math.round(stockIndex++ * stockGap);
+          this.#stockEnd = tick;
+          lastLaunch = tick - TIMING.flightTicks;
+          saleTicks.set(eventIndex, tick);
+          cues.push({ tick, kind:"sale", event, level:event.count });
+        } else if (event.type === "crack") {
           if (event.returnSource == null) {
             crack = this.#firstCrack + (event.index - 1) * TIMING.feedTicks;
           } else {
@@ -70,10 +86,10 @@ const ConveyorTimeline = (() => {
           cues.push({ tick, kind: "sale", event, launch: lastLaunch, level: event.count });
         }
       }
-      this.#lastCrack = this.#cracks.at(-1);
+      this.#lastCrack = this.#cracks.at(-1) ?? 0;
       this.#cues = Object.freeze(cues.sort((a, b) => a.tick - b.tick).map(Object.freeze));
       // Bulk carry and repeating production can create long sale queues without any return rocks.
-      this.#rushAt = Math.min(this.#returns[0]?.crack ?? Infinity, this.#cracks[this.#count - 1]) + TIMING.feedTicks * 2;
+      this.#rushAt = this.#count ? Math.min(this.#returns[0]?.crack ?? Infinity, this.#cracks[this.#count - 1]) + TIMING.feedTicks * 2 : Infinity;
       this.#rushEnd = this.#cues.at(-1)?.tick ?? this.#lastCrack;
       this.#speedup = Math.max(1, (this.#rushEnd - this.#rushAt) / (TIMING.fps * 4));
       const lastCombo = this.#cues.findLast(cue =>
@@ -115,6 +131,10 @@ const ConveyorTimeline = (() => {
     }
 
     frame(tick) {
+      const stock = tick <= this.#stockEnd;
+      if (!this.#count) {
+        return { phase:"settling", travel:0, piston:0, striking:false, kick:0, fast:stock && this.#stockFast, stock };
+      }
       const motionTicks = Math.min(this.#lastCrack + 10, tick) - this.#startAt;
       const loadingSteps = Math.min(this.#count - 1, tick / TIMING.loadSpacing);
       const wholeSteps = Math.floor(loadingSteps);
@@ -131,7 +151,8 @@ const ConveyorTimeline = (() => {
       const piston = Math.max(retract ** 2, drop ** 3);
       const striking = age < 10;
       const kick = phase === "loading" ? Math.max(0, 1 - (tick % TIMING.loadSpacing) / 7) : 0;
-      return { phase, travel, piston, striking, kick, fast: this.#speedup > 1 && tick >= this.#rushAt };
+      return { phase, travel, piston, striking, kick, stock,
+        fast: (stock && this.#stockFast) || (this.#speedup > 1 && tick >= this.#rushAt) };
     }
 
     rockAt(index, tick, travel) {

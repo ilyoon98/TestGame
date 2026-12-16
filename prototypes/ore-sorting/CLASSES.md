@@ -1,5 +1,7 @@
 # 광석 선별소 클래스
 
+`OreReceipt.report(batch)`는 정산된 한 턴에서 광물별 기본·추가 수량, 가공 미발동 여부, 단가·배율·보너스 내역과 최고 매출 광물을 읽는다. `OreReceipt.peak(history)`는 동점이면 가장 이른 턴을 반환한다. 현재 설비나 다음 턴의 가격을 참조하지 않는다.
+
 `OreSortingRun`은 특수 가공 중인 전용 통의 ID를 별도로 관리한다. `binOptions(id)`는 현재 단가와 적용 여부를 미리 보고 `configureBin(id, special)`은 가동 전 무료 전환을 요청한다. `snapshot().specialBins`와 가동 기록의 동명 필드는 읽기 전용 복사본이다. `SortingAudio.switchBin(special)`은 선택이 바뀌는 순간만 소리를 낸다. `OreLinks`는 상태가 없는 표시용 함수 모음이다.
 
 `OreSortingRun`은 미리보기와 가동에 현재 턴을 전달한다. 황철석의 초반 단가와 통별 한계 돌파 배율은 `OreBatch`가 계산하므로 추가 저장 상태는 없다.

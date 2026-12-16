@@ -1,7 +1,8 @@
 "use strict";
 
 const OreBatch = (() => {
-  const { MINERALS, RULES } = typeof module === "object" ? require("./catalog") : OreCatalog;
+  const { MINERALS, RULES, PROCESSES, processBand } = typeof module === "object" ? require("./catalog") : OreCatalog;
+  const settlementModes = Object.values(PROCESSES).filter(mode => !mode.copiesRaw);
   function profile(items, training = {}, turn = 1) {
     const mods = Object.create(null);
     const sources = Object.create(null);
@@ -45,11 +46,12 @@ const OreBatch = (() => {
   function quantity(count, mods) {
     return count + (mods.overflow ? 2 * Math.max(0, count - 10) : 0);
   }
+  const lots = (count, size) => Math.floor(Math.min(count, 10) / size);
+  const jackpotScale = (count, mods) => mods.double ? 2 ** Math.min(3, Math.floor(count / 10)) : 1;
   function quote(mineral, count, factor, mods) {
-    const price = mineral.base + Math.floor(Math.min(count, 10) / 2) * (mods.pair || 0)
-      + Math.floor(Math.min(count, 10) / 3) * (mods.counter || 0);
+    const price = mineral.base + lots(count, 2) * (mods.pair || 0) + lots(count, 3) * (mods.counter || 0);
     const units = quantity(count, mods);
-    const scale = mods.double ? 2 ** Math.min(3, Math.floor(count / 10)) : 1;
+    const scale = jackpotScale(count, mods);
     return Object.freeze({ count, price, multiplier: factor * scale, revenue: Math.floor(units * price * factor * scale) });
   }
 
@@ -165,7 +167,7 @@ const OreBatch = (() => {
         type: "sale", mineral: id, destination: id, count, multiplier: bins[id].multiplier,
         price: revenue - before, bucketRevenue: bins[id].revenue, totalRevenue: revenue,
         updated: Object.freeze(updated), jackpot, capped, returned: returns.length - start,
-        source: origin?.name ?? "원석", sourceId, supplied,
+        source: origin?.name ?? "원석", sourceId, supplied, fromCarry: broken === 0,
         effects: Object.freeze(triggers.map(item => item.id)),
       }));
       if (cycle === 1) {
@@ -222,7 +224,7 @@ const OreBatch = (() => {
       if (id === "malachite") copies(id, "harvest");
       if (id === "pyrite") {
         copies(id, "rush");
-        if (!entry && rawCounts.pyrite === 2) copies(id, "casting");
+        if (!entry && mods.casting && rawCounts.pyrite === sources.casting[0].bands[0].at) copies(id, "casting");
       }
       if (broken === 1) {
         copies(id, "first");
@@ -247,12 +249,53 @@ const OreBatch = (() => {
         if (i % 2 === 0) copies("malachite", "overgrowth");
       }
     }
-    for (const id of ores) crack(id);
+    // A full bin can end the turn on stock alone, before the hopper opens.
+    if (!capped) for (const id of ores) crack(id);
     while (!capped && recycled < returns.length) {
       const entry = returns[recycled++];
       crack(entry.id, entry);
     }
+    function subtotal(mineral) {
+      const id = mineral.id;
+      const bin = bins[id];
+      const {count} = bin;
+      const priceSteps = [], factorSteps = [];
+      const step = (list, sourceId, op, value) => list.push(Object.freeze({sourceId,op,value}));
+      const priceStart = mineral.price + mineral.premium;
+      const factorStart = count ? RULES.multipliers[Math.min(count,10)] : 1;
+      // Keep only effective steps, once per bin. No per-delivery log is retained.
+      for (const key of ["price", id+"Price"]) {
+        for (const source of sources[key] ?? []) step(priceSteps, source.id, "+", source.mods[key]);
+      }
+      if (context.training?.[id]) step(priceSteps, "artisan", "+", context.training[id]);
+      if (mods.royal) step(priceSteps, "royal", "×", 3);
+      for (const [key,size] of [["pair",2],["counter",3]]) {
+        if (mods[key] && lots(count,size)) {
+          step(priceSteps, sources[key][0].id, "+", lots(count,size)*mods[key]);
+        }
+      }
+      if (count) {
+        const shared = mods.share && highestFactor > factors[id];
+        const factor = shared ? highestFactor : factors[id];
+        if (partners.length===2 && partners.includes(id) && factor < 50) {
+          step(factorSteps, "joint", "→", 50);
+        } else if (shared) {
+          step(factorSteps, "share", "→", highestFactor);
+        } else if (factor !== factorStart) {
+          if (count < 10) step(factorSteps, "early", "→", factor);
+          else step(factorSteps, "limit", "+", factor - factorStart);
+        }
+        const scale = jackpotScale(count, mods);
+        if (scale > 1) step(factorSteps, "double", "×", scale);
+      }
+      return Object.freeze({ ...bin, units:quantity(count,mods), priceStart, factorStart,
+        priceSteps:Object.freeze(priceSteps), factorSteps:Object.freeze(factorSteps) });
+    }
+
     // Apply each settlement effect once, after all quantities and jackpot counts are final.
+    // Store the actual floored amounts before modifiers. Dividing the final
+    // total by the last multiplier would lose appraisal and rounding details.
+    const subtotals = Object.freeze(Object.fromEntries(minerals.map(m => [m.id, subtotal(m)])));
     const bonuses = [];
     function award(id, key, factor, unitGain = 0) {
       const bin = bins[id];
@@ -277,12 +320,11 @@ const OreBatch = (() => {
       const kinds = sourcesByBin.calcite.size - Number(sourcesByBin.calcite.has(null));
       award("calcite", "whiteout", 2 ** Math.min(6, kinds));
     }
-    if (mods.precision && bins.calcite.count === 10) award("calcite", "precision", mods.precision);
-    if (mods.nearTarget && Math.abs(bins.calcite.count - 10) === 1) award("calcite", "nearTarget", mods.nearTarget);
-    if (mods.fresh && bins.malachite.count >= 6 && bins.malachite.count <= 12) {
-      award("malachite", "fresh", mods.fresh);
+    for (const mode of settlementModes) {
+      if (!mods[mode.id]) continue;
+      const band = processBand(mode, bins[mode.mineral].count);
+      if (band?.value) award(mode.mineral, mode.id, band.value);
     }
-    if (mods.facet) award("amethyst", "facet", mods.facet ** Math.min(2, Math.floor(bins.amethyst.count / 3)));
     for (const {id} of minerals) {
       if (mods.small && bins[id].count <= 3) award(id, "small", 3);
       if (mods.cascade) award(id, "cascade", 2 ** jackpots);
@@ -292,7 +334,7 @@ const OreBatch = (() => {
     const contributions = Object.freeze(Object.fromEntries(minerals.map(({id}) =>
       [id, Object.freeze(Array.from(sourcesByBin[id], ([sourceId, supplied]) => Object.freeze({sourceId, supplied})))])));
     return Object.freeze({ turn, revenue, activations, largestBatch, jackpots, recycled, capped, trained, reservation, contributions,
-      nextCarry, bonuses:Object.freeze(bonuses),
+      nextCarry, subtotals, bonuses:Object.freeze(bonuses),
       rawCounts: Object.freeze(rawCounts), bins: Object.freeze(bins), events: Object.freeze(events) });
   }
   return Object.freeze({ profile, draw, processBatch });
