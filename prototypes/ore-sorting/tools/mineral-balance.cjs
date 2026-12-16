@@ -1,7 +1,7 @@
 "use strict";
-// node tools/mineral-balance.cjs 1024
+// node tools/mineral-balance.cjs 1024 [original|standard|special]
 const assert = require("node:assert/strict");
-const {OreSortingRun, RULES, AUGMENTS, EQUIPMENT} = require("../game");
+const {OreSortingRun, RULES, AUGMENTS, EQUIPMENT, PROCESSES} = require("../game");
 const {processBatch, draw, profile} = require("../batch");
 const {shop, byPriority, picks} = require("./economy.cjs");
 
@@ -28,16 +28,50 @@ const builds = {
   },
 };
 const ids = Object.keys(builds);
+// Keep the original four policies intact as a regression baseline. In paired
+// trials both sides seek the same equipment. Nobody can peek at the ore roll.
+const alternatives = {
+  calcite: {
+    core:["white","whiteout","double"],
+    support:["dust","majority","royal","pair","shift","artisan"],
+    gear:["calcite-bin","calcite-vein","calcite-press","scrap-value","mixed-counter"],
+  },
+  malachite: {
+    core:["harvest","early","green"],
+    support:["double","pair","royal","artisan","joint","mass"],
+    gear:["malachite-bin","greenhouse","malachite-vein","malachite-press","mixed-counter"],
+  },
+  amethyst: {
+    core:["crystal","parallel","early"],
+    support:["pair","mass","chain","prism","double","drill","joint"],
+    gear:["amethyst-bin","twin-crusher","amethyst-vein","amethyst-press","scrap-press"],
+  },
+  pyrite: {
+    core:["rush","gold","appraisal"],
+    support:["drill","mass","early","double","prism","royal","twins"],
+    gear:["pyrite-bin","pyrite-vein","pyrite-press","pyrite-scale","scrap-press"],
+  },
+};
+const policy = process.argv[3] || "original";
+assert.ok(["original","standard","special"].includes(policy));
+const strategy = policy === "original" ? builds : alternatives;
+const special = policy === "special";
 const turns = RULES.roundLength * RULES.finalRound;
 const n = Number(process.argv[2] || 1024);
 assert.ok(Number.isSafeInteger(n) && n > 0);
 function record(seed) {
-  return {seed, peak:0, count:0, total:0, income:0, early:0, top:0, turns:0};
+  return {seed, peak:0, count:0, total:0, income:0, early:0, top:0, turns:0, configured:0, triggered:0};
 }
 function track(run, b, id) {
   assert.equal(b.revenue, ids.reduce((sum,k)=>sum+b.bins[k].revenue,0));
   assert.ok(Number.isSafeInteger(b.revenue));
   const bin = b.bins[id];
+  if (special && b.specialBins?.includes(id+"-bin")) {
+    const source = PROCESSES[id+"-bin"].id;
+    run.configured++;
+    if (b.bonuses.some(bonus=>bonus.sourceId===source) ||
+        b.contributions[id].some(entry=>entry.sourceId===source)) run.triggered++;
+  }
   if (bin.revenue > run.peak) {run.peak = bin.revenue;run.peakTurn = b.turn;}
   run.count = Math.max(run.count,bin.count);
   run.total += b.revenue;
@@ -48,7 +82,7 @@ function track(run, b, id) {
 }
 function play(seed,id) {
   const run = new OreSortingRun(seed);
-  const {core,support,gear} = builds[id];
+  const {core,support,gear} = strategy[id];
   const seek = [...core,...support];
   const compare = byPriority([...seek,"reaction","cascade",...picks]);
   const r = record(seed);
@@ -71,6 +105,7 @@ function play(seed,id) {
       s=run.snapshot();
     }
     const purchases = shop(run,s,true,gear);
+    if (special) run.configureBin(id+"-bin", true);
     run.startSorting();
     const b = run.settle();
     run.advance();
@@ -89,8 +124,14 @@ const kits = {
   pyrite:["roulette","scarcity","appraisal","gold","royal"]
 };
 function fixed(id) {
-  const loadout=[...kits[id], ...builds[id].gear.slice(0,4)];
-  const items=loadout.map(name=>[...AUGMENTS,...EQUIPMENT].find(item=>item.id===name));
+  const pairedKits = {
+    calcite:["whiteout","double","white","pair","dust"],
+    malachite:["double","royal","harvest","early","green"],
+    amethyst:["parallel","double","early","pair","crystal"],
+    pyrite:["royal","double","rush","appraisal","gold"],
+  };
+  const loadout=[...(policy==="original"?kits:pairedKits)[id], ...strategy[id].gear.slice(0,4)];
+  const items=loadout.map(name=>special && PROCESSES[name] || [...AUGMENTS,...EQUIPMENT].find(item=>item.id===name));
   const {minerals}=profile(items);
   assert.deepEqual(["legendary","rare","normal"].map(t=>items.filter(i=>i.tier===t).length),[2,2,1]);
   const runs=[];
@@ -108,7 +149,7 @@ function fixed(id) {
     runs.push(r);
   }
   const {peakMedian,peakP90,cap,over500k} = summarize(runs);
-  return {loadout,n:runs.length,peakMedian,peakP90,cap,over500k};
+  return {loadout:items.map(item=>item.id),n:runs.length,peakMedian,peakP90,cap,over500k};
 }
 function summarize(runs) {
   const sorted=runs.slice().sort((a,b)=>a.peak-b.peak);
@@ -124,5 +165,11 @@ for(const id of ids) {
   const runs=Array.from({length:n},(_,seed)=>play(seed,id));
   const passed = Array.from({length:RULES.finalRound},(_,i)=>
     runs.filter(r=>r.won || r.turns>(i+1)*RULES.roundLength).length);
-  console.log(JSON.stringify({id,n,...summarize(runs),passed,fixed:fixed(id)}));
+  const usage = special ? {
+    configured:runs.reduce((sum,r)=>sum+r.configured,0),
+    triggered:runs.reduce((sum,r)=>sum+r.triggered,0),
+    neverTriggered:runs.filter(r=>r.configured && !r.triggered).length,
+    neverInstalled:runs.filter(r=>!r.configured).length,
+  } : undefined;
+  console.log(JSON.stringify({id,n,policy,...summarize(runs),passed,usage,fixed:fixed(id)}));
 }

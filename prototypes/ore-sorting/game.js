@@ -3,7 +3,7 @@
 const OreSorting = (() => {
   const catalog = typeof module === "object" ? require("./catalog") : OreCatalog;
   const batch = typeof module === "object" ? require("./batch") : OreBatch;
-  const { RULES, AUGMENTS, EQUIPMENT, SLOT_KIT } = catalog;
+  const { RULES, AUGMENTS, EQUIPMENT, PROCESSES, SLOT_KIT } = catalog;
 
   function randomFrom(seed) {
     let state = (seed >>> 0) || 0x6d2b79f5;
@@ -45,6 +45,7 @@ const OreSorting = (() => {
     #turn = 1;
     #cash = RULES.startingCash;
     #owned = [];
+    #special = new Set();
     #expansions = 0;
     #average = 0;
     #training = {};
@@ -75,7 +76,8 @@ const OreSorting = (() => {
     }
 
     get #round() { return Math.ceil(this.#turn / RULES.roundLength); }
-    get #items() { return [...this.#augments, ...this.#owned]; }
+    #active(item) { return this.#special.has(item.id) ? PROCESSES[item.id] : item; }
+    get #items() { return [...this.#augments, ...this.#owned.map(item => this.#active(item))]; }
     #has(id) { return this.#augments.some(a => a.id === id); }
     get #capacity() {
       return RULES.baseSlots + this.#expansions + (this.#kitInstalled ? SLOT_KIT.slots : 0)
@@ -118,6 +120,7 @@ const OreSorting = (() => {
         round: this.#round, goal: stageGoal(this.#round), roundTurn: (this.#turn - 1) % RULES.roundLength + 1,
         augments: Object.freeze(this.#augments.slice()), minerals: setup.minerals, threshold: setup.threshold,
         refeed: setup.refeed, owned: Object.freeze(this.#owned.slice()),
+        specialBins: Object.freeze([...this.#special]),
         capacity: this.#capacity, kitInstalled: this.#kitInstalled,
         expansionCost: this.#expansionCost, expansionRate: RULES.expansionRates[this.#expansions],
         expansionFloor: RULES.expansionFloors[this.#expansions],
@@ -178,6 +181,7 @@ const OreSorting = (() => {
         const keep = this.#owned.filter(item => !drop.includes(item.id));
         if (drop.length !== needed || this.#owned.length - keep.length !== needed) return false;
         this.#motor = null;
+        for (const id of drop) this.#special.delete(id);
         this.#owned = keep;
         this.#augments.push(...this.#picks.filter(a => a !== pick));
       } else if (drop.length) return false;
@@ -214,7 +218,29 @@ const OreSorting = (() => {
       const retired = this.#owned.find(item => item.id === retiredId);
       if (this.#phase !== "ready" || !next || next === SLOT_KIT || this.#sold(next) ||
           !retired || this.#owned.length !== this.#capacity) return null;
-      return batch.profile([...this.#items.filter(item => item !== retired), next], this.#training, this.#turn).minerals;
+      return batch.profile([...this.#items.filter(item => item !== this.#active(retired)), next], this.#training, this.#turn).minerals;
+    }
+
+    #installedBin(id) {
+      return this.#phase === "ready" && PROCESSES[id] && this.#owned.find(item => item.id === id);
+    }
+
+    binOptions(id) {
+      const bin = this.#installedBin(id);
+      if (!bin) return null;
+      const others = this.#items.filter(item => item !== this.#active(bin));
+      return Object.freeze([bin, PROCESSES[id]].map(item => {
+        const setup = batch.profile([...others, item], this.#training, this.#turn);
+        const base = setup.minerals.find(m => m.id === bin.mineral).base;
+        return Object.freeze({ item, base, active: this.#active(bin) === item });
+      }));
+    }
+
+    configureBin(id, special) {
+      if (typeof special !== "boolean" || !this.#installedBin(id)) return false;
+      if (special) this.#special.add(id);
+      else this.#special.delete(id);
+      return true;
     }
 
     connectMotor(id) {
@@ -239,6 +265,7 @@ const OreSorting = (() => {
       if (item === SLOT_KIT) this.#kitInstalled = true;
       else if (swap) {
         if (this.#motor === retiredId) this.#motor = null;
+        this.#special.delete(retiredId);
         this.#retired.push(this.#owned[index]);
         this.#owned[index] = item;
       } else this.#owned.push(item);
@@ -275,7 +302,8 @@ const OreSorting = (() => {
 
     settle() {
       if (this.#phase !== "sorting") return null;
-      const result = Object.freeze({ ...this.#pending, purchases: Object.freeze(this.#purchases.slice()) });
+      const result = Object.freeze({ ...this.#pending, purchases: Object.freeze(this.#purchases.slice()),
+        specialBins: Object.freeze([...this.#special]) });
       this.#cash += result.revenue;
       if (result.trained) this.#training[result.trained] = Math.min(5, (this.#training[result.trained] ?? 0) + 1);
       this.#reservation = result.reservation;

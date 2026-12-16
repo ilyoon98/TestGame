@@ -1,13 +1,14 @@
 "use strict";
 
 (() => {
-  const { OreSortingRun, RULES, MINERALS } = OreSorting;
+  const { OreSortingRun, RULES, MINERALS, PROCESSES } = OreSorting;
   const { ConveyorTimeline: BatchTimeline, TIMING } = ConveyorTimeline;
   const audio = new SortingAudio(() => globalThis.AudioContext ? new AudioContext() : null);
   const ASSETS = "assets/pixel/";
   const app = document.getElementById("app");
   const market = document.getElementById("market-dialog");
   const dual = document.getElementById("dual-dialog");
+  const processing = document.getElementById("process-dialog");
   const announcement = document.getElementById("announcement");
   const seedLabel = document.getElementById("seed-label");
   const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -41,7 +42,9 @@
   }
 
   const toolIcon = (id, className = "") => `<img class="${className}" src="${ASSETS}${id}.png" alt="">`;
-  const sourcesById = new Map([...OreSorting.EQUIPMENT, ...OreSorting.AUGMENTS].map(item => [item.id, item]));
+  const sourcesById = new Map([...OreSorting.EQUIPMENT, ...OreSorting.AUGMENTS, ...Object.values(PROCESSES)]
+    .map(item => [item.id, item]));
+  const activeGear = (state, item) => state.specialBins.includes(item.id) ? PROCESSES[item.id] : item;
   const visibleSteps = 4;
   const marketAvailable = phase => phase === "ready";
   const selectingAugment = phase => ["opening", "buildup", "reward"].includes(phase);
@@ -74,6 +77,16 @@
     return item.effect;
   }
 
+  function linkTicket(state, candidate, retiredId) {
+    const link = OreLinks.match(candidate, state, retiredId);
+    if (!link) return "";
+    const { partner, detail, warning } = link;
+    return `<span class="link-ticket${warning ? " caution" : ""}" title="${partner.name} · ${detail}">
+      ${toolIcon(partner.art ?? partner.id)}<b>${warning ? "주의" : "연계"}</b>
+      <span>${partner.name}</span><strong>${detail}</strong>
+    </span>`;
+  }
+
   function augmentCard(state, aug, i) {
     return `<article class="augment-choice">
           <button type="button" class="augment-option augment-option--${aug.mineral ?? "common"} ${aug.tier}" data-action="augment" data-id="${aug.id}">
@@ -82,7 +95,8 @@
               <span class="augment-info">
                 <span class="augment-kind"><span aria-hidden="true">${{normal:"◆",rare:"◆◆",legendary:"◆◆◆"}[aug.tier]}</span> ${OreSorting.tiers[aug.tier]}</span>
                 <span class="augment-title">${aug.name}</span>
-                <span class="augment-effect">${effectText(aug, state.refeed)}</span>
+                <span class="augment-effect">${OreLinks.suspended(aug,state.specialBins) ? aug.effect : effectText(aug, state.refeed)}</span>
+                ${linkTicket(state, aug)}
               </span>
             </span>
           </button>
@@ -124,8 +138,12 @@
     return count ? 1 : 0;
   }
 
-  function binView(mineral, installed, threshold, last) {
+  function binView(state, mineral, index, last) {
+    const {threshold} = state;
     const id = mineral.id;
+    const binId = id + "-bin";
+    const installed = state.owned.some(o => o.id === binId);
+    const mode = state.specialBins.includes(binId) ? PROCESSES[binId] : null;
     const n = last?.count ?? 0;
     const level = binLevel(n, threshold);
     const premium = mineral.premium ? `${RULES.pyriteBonusRounds}스테이지까지 기본가 +${mineral.premium}원` : "";
@@ -136,15 +154,20 @@
       <div class="bin-spark" aria-hidden="true"></div>
         <div class="bin-head"${premium ? ` title="${premium}"` : ""}>${rawGem(id)}<h3>${mineral.name}</h3>${coinValue(mineral.base, "base-" + id)}
           ${premium ? `<span class="sr-only">${premium}</span>` : ""}</div>
-      <div class="bin-slots" aria-hidden="true"><i style="width:${Math.min(100, n / threshold * 100)}%"></i></div>
-      <div class="bin-data"><b id="count-${id}">${n}개</b><strong id="multi-${id}">×${last?.multiplier ?? 1}</strong>${coinValue(last?.revenue ?? 0, "money-" + id)}</div>
+      ${installed && state.phase === "ready" ? `<button type="button" class="process-toggle${mode ? " special" : ""}" data-action="process" data-id="${binId}"
+        aria-haspopup="dialog">
+        <span class="sr-only">${mineral.name} 전용 통 · </span>${key(index+1)}${mode ? mode.name : "가공 설정"}<span aria-hidden="true">⇄</span>
+      </button>` : `<div class="bin-slots" aria-hidden="true"><i style="width:${Math.min(100, n / threshold * 100)}%"></i></div>`}
+      <div class="bin-data"><b id="count-${id}">${n}개</b><strong id="multi-${id}">×${formatter.format(last?.multiplier ?? 1)}</strong>${coinValue(last?.revenue ?? 0, "money-" + id)}</div>
     </article>`;
   }
 
-  function ownedIcon(item, installed, ready, refeed) {
+  function ownedIcon(item, installed, ready, state) {
     const label = installed ? `<span class="sr-only">${item.name}</span>` : item.name;
-    return `<button type="button" class="owned-icon ${installed ? "line-module" : item.tier}"
-      id="active-${item.id}" aria-description="${effectText(item, refeed)}" ${ready ? "" : "disabled"}>
+    const paused = OreLinks.suspended(item, state.specialBins);
+    const effect = paused ? "결정 절단으로 정지 중. 기본 판매로 전환하면 작동합니다." : effectText(item, state.refeed);
+    return `<button type="button" class="owned-icon ${installed ? "line-module" : item.tier}${paused ? " paused" : ""}"
+      id="active-${item.id}" aria-description="${effect}" ${ready ? "" : "disabled"}>
       ${toolIcon(item.art ?? item.id)}${label}</button>`;
   }
 
@@ -228,7 +251,7 @@
         <div id="effect-callout"></div>
         <span id="press-combo" class="press-combo" role="img" hidden></span></div>
       <div id="machine" class="machine" data-belt-phase="loading">
-        <div class="line-modules" aria-label="설치한 설비 ${state.owned.length}/${state.capacity}">${state.owned.map(item => ownedIcon(item, true, ready)).join("")}${"<i class='vacant-bay' aria-hidden='true'></i>".repeat(state.capacity - state.owned.length)}</div>
+        <div class="line-modules" aria-label="설치한 설비 ${state.owned.length}/${state.capacity}">${state.owned.map(item => ownedIcon(activeGear(state, item), true, ready, state)).join("")}${"<i class='vacant-bay' aria-hidden='true'></i>".repeat(state.capacity - state.owned.length)}</div>
         <img class="stage-hopper" src="assets/pixel/hopper.png" alt="">
         <div class="press-drive">${toolIcon("flywheel")}</div>
         <img class="stage-crusher" src="assets/pixel/crusher.png" alt="">
@@ -249,9 +272,9 @@
           ${state.carry && ready ? `<b class="reserved">${rawGem("malachite")} 이월 +${state.carry}</b>` : ""}</div>
       </div>
       <div class="bins" aria-label="광물 분류통">
-        ${state.minerals.map(m => binView(m, state.owned.some(item => item.id === m.id + "-bin"), state.threshold, last?.bins[m.id])).join("")}
+        ${state.minerals.map((m,i) => binView(state, m, i, last?.bins[m.id])).join("")}
       </div>
-      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item => ownedIcon(item, false, ready, state.refeed)).join("")}</div>
+      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item => ownedIcon(item, false, ready, state)).join("")}</div>
       <div id="owned-detail" role="tooltip" hidden></div>
       <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>${toolIcon("shop","sign-icon")}설비 상점 ${key("S")}</button>
         <button type="button" class="odds-toggle" data-action="odds" aria-controls="line-odds" aria-expanded="false">확률표</button>
@@ -309,9 +332,10 @@
       <div class="ore-odds">${oreOdds(state.minerals, preview)}</div>
       <div class="replacement-grid">${state.owned.map(o =>
         `<button type="button" data-action="retire" data-id="${o.id}" aria-pressed="${old === o}">
-          ${toolIcon(o.id)}<b>${o.name}</b><span>${o.effect}</span></button>`).join("")}</div>
+          ${toolIcon(activeGear(state,o).id)}<b>${o.name}</b><span>${activeGear(state,o).effect}</span></button>`).join("")}</div>
       <div class="shop-footer">
         <div class="swap-summary"><b>${old ? old.name + " 소각" : "기존 설비 1개"} → ${item.name}</b>
+        ${linkTicket(state,item,old?.id)}
         <span>${item.effect} · 소각 시 환불 없음</span></div>
         <button type="button" data-action="confirm-swap" class="action" ${old ? "" : "disabled"}>소각 후 구매 ${coinValue(item.cost)}</button>
       </div></section>`;
@@ -328,6 +352,8 @@
         ${state.offers.length ? "" : "<p>모든 설비를 설치했습니다.</p>"}
         ${state.offers.map((item, index) => {
           const installed = item.sold;
+          const process = PROCESSES[item.id];
+          const description = process ? item.effect + " ⇄ " + process.name + " · " + process.effect : item.effect;
           const shortfall = installed ? 0 : Math.max(0, item.cost - state.cash);
           const disabled = installed || shortfall > 0;
           const price = installed ? `<span class="installed-check">✓ 구매 완료</span>` : coinValue(item.cost);
@@ -335,11 +361,11 @@
             : shortfall ? `<span class="shop-shortfall">${coinValue(shortfall)} 부족</span>`
             : item.needsSwap ? '<span class="swap-tag">교체</span>' : "";
           return `<button type="button" class="shop-card ${installed ? "purchased" : ""}" style="--slot:${index}"
-              data-action="buy" data-id="${item.id}" title="${item.effect}" ${disabled ? "disabled" : ""}>
+              data-action="buy" data-id="${item.id}" title="${description}" ${disabled ? "disabled" : ""}>
             <span class="shop-card-top">${price}${key(index + 1)}</span>
-            <span class="equipment-plate">${toolIcon(item.id)}${status}</span>
+            <span class="equipment-plate">${toolIcon(item.id)}${status}${linkTicket(state,item)}</span>
             <span class="shop-card-title">${item.name}</span>
-            <span class="shop-card-effect effect-row">${item.effect}${item.slots ? ` · 평균의 ${RULES.kitRate}% 이상` : ""}</span>
+            <span class="shop-card-effect effect-row">${process ? `기본가 +3 ⇄ ${process.name}<small>${process.brief}</small>` : item.effect}${item.slots ? ` · 평균의 ${RULES.kitRate}% 이상` : ""}</span>
           </button>`;
         }).join("")}
       </div>
@@ -827,6 +853,7 @@
   function startSorting() {
     const events = run.startSorting();
     if (!events) return;
+    read("turn-banner").replaceChildren();
     const timeline = new BatchTimeline(events);
     if (!motionPreference.matches) {
       for (const id of ["press-break", "coin-pop", "coin-flight", "spark", "dust", "jackpot"]) {
@@ -1121,8 +1148,47 @@
     dual.showModal();
   }
 
+  function showProcessing(id) {
+    const options = run.binOptions(id);
+    if (!options) return;
+    const bin = options[0].item;
+    const state = run.snapshot();
+    const last = state.history.at(-1);
+    const fromBase = last?.contributions[bin.mineral].find(s => !s.sourceId)?.supplied ?? 0;
+    const previous = last ? `직전 턴 · 기본 ${fromBase}개 → 최종 ${last.bins[bin.mineral].count}개` : "";
+    processing.innerHTML = `<header>${rawGem(bin.mineral)}<h2 id="process-title">${bin.name}</h2>
+      <button class="action secondary" type="button" data-close>닫기 ${key("Esc")}</button></header>
+      <div class="process-grid">${options.map(({item,base,active},i) =>
+        `<button type="button" class="process-choice" data-setting="${i}" aria-pressed="${active}" ${active?"autofocus":""}>
+          <span class="process-art">${key(i+1)}${toolIcon(item.id)}${active?'<b>✓ 적용 중</b>':""}</span>
+          <strong>${i ? item.name : "기본 판매"}</strong>
+          <span class="process-price">기본가 ${coinValue(base)}</span><span>${item.effect}</span>
+          ${i ? linkTicket(state,item,id) : ""}
+        </button>`).join("")}</div>
+      <footer><b>가동 전 무료 전환</b><span>${previous}</span></footer>`;
+    processing.querySelector("[data-close]").onclick = () => processing.close();
+    for (const button of processing.querySelectorAll("[data-setting]")) {
+      button.onclick = () => {
+        const index = Number(button.dataset.setting);
+        processing.close();
+        if (options[index].active || !run.configureBin(id, index === 1)) return;
+        const choice = options[index];
+        audio.switchBin(index === 1);
+        pendingInstallations.add(choice.item.id);
+        render();
+        revealInstallations();
+        const toggle = app.querySelector(`[data-action="process"][data-id="${id}"]`);
+        toggle.focus({preventScroll:true});
+        if (!motionPreference.matches) toggle.animate([{backgroundColor:"#fff5a2"},{}],{duration:450});
+        announcement.textContent = `${bin.name} · ${index ? choice.item.name : "기본 판매"} 적용. 기본가 ${money(choice.base)}.`;
+      };
+    }
+    hideDetail();
+    processing.showModal();
+  }
+
   function dispatch(action, id, drops) {
-    if (dual.open) return;
+    if (dual.open || processing.open) return;
     if (augmentConfirming || augmentExchange || marketExit) return;
     if (market.open && swapChoice) {
       if (action === "confirm-swap" && swapChoice.retired) purchase(swapChoice.id, swapChoice.retired);
@@ -1187,6 +1253,8 @@
         swapChoice = { id };
         refreshMarket(state);
       } else purchase(id);
+    } else if (action === "process" && !market.open) {
+      showProcessing(id);
     } else if (action === "start" && !market.open) {
       void startSorting();
     } else if (action === "skip") {
@@ -1320,6 +1388,13 @@
 
   document.addEventListener("keydown", event => {
     if (dual.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (processing.open) {
+      if (event.key === "1" || event.key === "2") {
+        event.preventDefault();
+        processing.querySelectorAll("[data-setting]")[Number(event.key)-1].click();
+      }
+      return;
+    }
     if (event.key === "Escape") hideDetail();
     if (atHome) {
       if (event.code === "Space") {
@@ -1341,6 +1416,14 @@
     }
     const index = ["1", "2", "3", "4", "5"].indexOf(event.key);
     if (index !== -1) {
+      if (state.phase === "ready" && !market.open && MINERALS[index]) {
+        const bin = MINERALS[index].id + "-bin";
+        if (state.owned.some(o => o.id === bin)) {
+          event.preventDefault();
+          dispatch("process", bin);
+        }
+        return;
+      }
       const selecting = selectingAugment(state.phase);
       const id = selecting ? state.picks[index]?.id : market.open ? state.offers[index]?.id : null;
       if (!id) return;

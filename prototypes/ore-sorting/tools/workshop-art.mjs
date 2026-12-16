@@ -463,6 +463,48 @@ export function drawWorkshop(kit) {
   }
 
   const equipment = {
+    precision({plate,slab,gem,gauge,hub,gleam}) {
+      plate(12,42,72,15,"petrol");
+      plate(22,25,52,23,"ivory");
+      for(const x of [27,46,64])gem("calcite",x,x===46?12:17,12);
+      plate(8,20,80,9,"iron");
+      gauge(48,41,18,0);
+      for(const x of [21,75])hub(x,49,5);
+      gleam(68,9,7);
+      for(const x of [37,42,47,52,57])slab(x,49,3,3,"brass",4);
+    },
+    fresh({plate,beam,gem,slab,hub,arrow}) {
+      for(const x of [24,67])hub(x,51,9,"iron");
+      plate(12,17,66,31,"petrol");
+      for(const [x,y] of [[23,24],[41,16],[59,22],[38,28]])gem("malachite",x,y,13);
+      plate(9,29,72,20,"ivory");
+      for(const x of [14,38,66])slab(x,31,7,16,"amber",2,sideFace);
+      for(const x of [17,41])beam(x,44,x+17,32,4,"amber",2);
+      arrow(61,17,24,0,"brass");
+    },
+    facet({plate,beam,wheel,hub,gem,gleam,slab}) {
+      plate(10,46,76,12,"petrol");
+      plate(11,8,15,44,"ivory");
+      wheel(45,23,21,"iron");
+      beam(17,15,45,23,13,"ink",0);
+      beam(17,15,45,23,9,"brass",2);
+      hub(45,23,8);hub(18,15,6,"petrol");
+      for(const [x,y,r] of [[60,37,16],[38,44,9],[76,45,8]])gem("amethyst",x,y,r);
+      slab(28,51,53,3,"amethyst",3);
+      gleam(56,28,10);
+    },
+    casting({plate,path,gem,slab,gleam}) {
+      for(const x of [12,36])gem("pyrite",x+7,14,12);
+      path([[6,13],[52,20],[44,35],[29,39],[11,32]],"ink",0);
+      path([[9,16],[48,22],[41,33],[30,36],[14,30]],"iron",2,front);
+      path([[13,15],[53,18],[58,39],[51,39],[47,24],[14,20]],"brass",3);
+      slab(51,20,3,17,"paper",4);
+      plate(19,34,68,23,"iron");
+      plate(24,37,58,11,"brass",3);
+      slab(31,40,41,4,"paper",4);
+      for(const x of [27,39,51,63])slab(x,50,8,3,"brass",2);
+      gleam(74,30,9);
+    },
     feeder({plate,stone,slab,path,tray,arrow}){
       plate(23,18,40,34,"iron",2);
       stone(33,18,10);stone(47,12,10);stone(60,16,10);

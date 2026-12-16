@@ -21,7 +21,7 @@ const OreBatch = (() => {
       return Object.freeze({ ...m, weight: weights[i], chance: weights[i] / total, premium,
         base: price * (mods.royal ? 3 : 1) });
     });
-    const refeed = mods.refeed ? Object.freeze({
+    const refeed = mods.refeed && !mods.facet ? Object.freeze({
       guaranteed: RULES.guaranteedRefeeds + (mods.guaranteed || 0),
       chance: mods.perfect ? 1 : Math.min(1, RULES.refeedChance + (mods.purity || 0)),
     }) : null;
@@ -134,7 +134,7 @@ const OreBatch = (() => {
         returns.push({ id: mineral, source: events.length, item: sources[key][0] });
       }
       if (!capped) {
-        if (id === "amethyst" && count % 3 === 0 && mods.refeed && (broken <= ores.length || mods.resonance)) {
+        if (id === "amethyst" && count % 3 === 0 && refeed && (broken <= ores.length || mods.resonance)) {
           if (broken > ores.length) mark("resonance");
           const strongest = sources.refeed.reduce((a, b) => a.mods.refeed > b.mods.refeed ? a : b);
           triggers.push(strongest);
@@ -220,7 +220,10 @@ const OreBatch = (() => {
         if (rawCounts[id] % 3 === 0) copies(id, "crystal");
       }
       if (id === "malachite") copies(id, "harvest");
-      if (id === "pyrite") copies(id, "rush");
+      if (id === "pyrite") {
+        copies(id, "rush");
+        if (!entry && rawCounts.pyrite === 2) copies(id, "casting");
+      }
       if (broken === 1) {
         copies(id, "first");
         for (let i = 0; i < Math.min(3, context.empty || 0); i++) copies(id, "vacancy");
@@ -260,7 +263,7 @@ const OreBatch = (() => {
       const price = value - bin.revenue;
       const next = bins[id] = Object.freeze({ ...bin, price:nextPrice, multiplier: bin.multiplier * factor, revenue:value });
       revenue += price;
-      activations++;
+      if (source.tier) activations++;
       bonuses.push(Object.freeze({ id, sourceId:source.id, factor, unitGain, price }));
       events.push(Object.freeze({ type: "sale", mineral: id, destination: id, count: bin.count,
         multiplier: next.multiplier, price, bucketRevenue: next.revenue, totalRevenue: revenue,
@@ -274,6 +277,12 @@ const OreBatch = (() => {
       const kinds = sourcesByBin.calcite.size - Number(sourcesByBin.calcite.has(null));
       award("calcite", "whiteout", 2 ** Math.min(6, kinds));
     }
+    if (mods.precision && bins.calcite.count === 10) award("calcite", "precision", mods.precision);
+    if (mods.nearTarget && Math.abs(bins.calcite.count - 10) === 1) award("calcite", "nearTarget", mods.nearTarget);
+    if (mods.fresh && bins.malachite.count >= 6 && bins.malachite.count <= 12) {
+      award("malachite", "fresh", mods.fresh);
+    }
+    if (mods.facet) award("amethyst", "facet", mods.facet ** Math.min(2, Math.floor(bins.amethyst.count / 3)));
     for (const {id} of minerals) {
       if (mods.small && bins[id].count <= 3) award(id, "small", 3);
       if (mods.cascade) award(id, "cascade", 2 ** jackpots);

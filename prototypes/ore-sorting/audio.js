@@ -127,6 +127,14 @@ class SortingAudio {
     this.#tone(time + .065, "triangle", 677, .06, .08, 418);
   }
 
+  switchBin(special) {
+    if (this.#context?.state !== "running") return;
+    const time = this.#context.currentTime + .005;
+    this.#filteredNoise(time, .05, .12, 1700, 570);
+    this.#tone(time, "triangle", 260, .06, .13, 86);
+    this.#tone(time + .06, "triangle", special ? 740 : 493, .12, .09);
+  }
+
   paperSlide(index) {
     if (this.#context?.state !== "running") return;
     const time = this.#context.currentTime + .005;

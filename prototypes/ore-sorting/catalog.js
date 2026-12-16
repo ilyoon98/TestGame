@@ -124,8 +124,20 @@ const OreCatalog = (() => {
   ].map(item => Object.freeze({ ...item, mods: Object.freeze(item.mods),
     motorKey: Object.keys(item.mods).find(key => key.endsWith("Copy") ||
       ["twin","polish","press","first","chain","greenhouse"].includes(key)) })));
+  // Alternative settings of an installed bin. They never enter the shop or reward pools.
+  const PROCESSES = Object.freeze(Object.fromEntries([
+    ["calcite", "precision", "정량 납품", "10개 ×24 · 9/11개 ×3",
+      "방해석이 정확히 10개면 매출 ×24. 9개나 11개면 ×3.", { precision: 24, nearTarget: 3 }],
+    ["malachite", "fresh", "제철 출하", "6~12개 ×5 · 이월 유지",
+      "최종 수량이 6~12개면 공작석 매출 ×5. 이월량은 그대로.", { fresh: 5 }],
+    ["amethyst", "facet", "결정 절단", "재투입 정지 · 최대 ×4",
+      "결정의 재투입·영구기관 정지. 자수정 3~5개면 매출 ×2, 6개 이상 ×4.", { facet: 2 }],
+    ["pyrite", "casting", "금괴 주조", "기본 2개째에 +4개",
+      "두 번째 기본 황철석을 깰 때 황철석 +4개. 턴당 한 번.", { casting: 4 }],
+  ].map(([mineral, id, name, brief, effect, mods]) => [mineral + "-bin",
+    Object.freeze({ mineral, id, name, brief, effect, mods: Object.freeze(mods) })])));
   const SLOT_KIT = Object.freeze({ id: "slot-kit", name: "보조 장착대", cost: 80,
     effect: "설비 칸 +1 · 판당 1회", slots: 1 });
-  return Object.freeze({ RULES, MINERALS, mineralById, tiers, AUGMENTS, EQUIPMENT, SLOT_KIT });
+  return Object.freeze({ RULES, MINERALS, mineralById, tiers, AUGMENTS, EQUIPMENT, PROCESSES, SLOT_KIT });
 })();
 if (typeof module === "object") module.exports = OreCatalog;

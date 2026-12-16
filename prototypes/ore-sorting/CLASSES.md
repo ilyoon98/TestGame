@@ -1,5 +1,7 @@
 # 광석 선별소 클래스
 
+`OreSortingRun`은 특수 가공 중인 전용 통의 ID를 별도로 관리한다. `binOptions(id)`는 현재 단가와 적용 여부를 미리 보고 `configureBin(id, special)`은 가동 전 무료 전환을 요청한다. `snapshot().specialBins`와 가동 기록의 동명 필드는 읽기 전용 복사본이다. `SortingAudio.switchBin(special)`은 선택이 바뀌는 순간만 소리를 낸다. `OreLinks`는 상태가 없는 표시용 함수 모음이다.
+
 `OreSortingRun`은 미리보기와 가동에 현재 턴을 전달한다. 황철석의 초반 단가와 통별 한계 돌파 배율은 `OreBatch`가 계산하므로 추가 저장 상태는 없다.
 
 `OreSortingRun`은 `settle()`에서 다음 턴 공작석 수량을 한 번 저장한다. `snapshot().carry`로 조회하고 `startSorting()`에서 `OreBatch`에 전달한다. `ConveyorTimeline`은 납품량이 많은 턴의 재생 속도와 추가 광물이 없는 정산 이벤트를 처리한다. 공개 메서드는 유지한다.
