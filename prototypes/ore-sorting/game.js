@@ -4,6 +4,10 @@ const OreSorting = (() => {
   const catalog = typeof module === "object" ? require("./catalog") : OreCatalog;
   const batch = typeof module === "object" ? require("./batch") : OreBatch;
   const { RULES, AUGMENTS, EQUIPMENT, PROCESSES, SLOT_KIT } = catalog;
+  // A stage contract uses the same weight modifier as a vein, with separate ownership.
+  const contracts = EQUIPMENT.filter(item=>item.type==="공급").map(item=>Object.freeze({
+    id:"focus-"+item.mineral, mineral:item.mineral, mods:item.mods, name:item.name+" 집중",
+  }));
 
   function randomFrom(seed) {
     let state = (seed >>> 0) || 0x6d2b79f5;
@@ -52,6 +56,7 @@ const OreSorting = (() => {
     #reservation = null;
     #carry = 0;
     #motor = null;
+    #focus = null;
     #couponRound = 0;
     #paidRolls = 0;
     #kitInstalled = false;
@@ -62,6 +67,7 @@ const OreSorting = (() => {
     #alternatives = [];
     #rerolledPicks = new Set();
     #offers = [];
+    #bookedShelf = null;
     #purchases = [];
     #rerolls = 0;
     #pending = null;
@@ -77,7 +83,16 @@ const OreSorting = (() => {
 
     get #round() { return Math.ceil(this.#turn / RULES.roundLength); }
     #active(item) { return this.#special.has(item.id) ? PROCESSES[item.id] : item; }
-    get #items() { return [...this.#augments, ...this.#owned.map(item => this.#active(item))]; }
+    get #items() {
+      const items = [...this.#augments, ...this.#owned.map(item => this.#active(item))];
+      if (this.#focus) items.push(this.#focus);
+      return items;
+    }
+    get #focusCost() {
+      if (this.#phase !== "ready" || this.#round < RULES.focusStage || this.#focus) return null;
+      const minimum = Math.ceil(stageGoal(this.#round) * RULES.focusGoalRate / 100);
+      return slotPrice(this.#average, minimum, RULES.focusAverageRate);
+    }
     #has(id) { return this.#augments.some(a => a.id === id); }
     get #capacity() {
       return RULES.baseSlots + this.#expansions + (this.#kitInstalled ? SLOT_KIT.slots : 0)
@@ -90,15 +105,20 @@ const OreSorting = (() => {
     #sold(item) {
       return item === SLOT_KIT ? this.#kitInstalled : this.#owned.includes(item) || this.#retired.includes(item);
     }
-    #stock(items) {
-      const offers = items.slice(0, RULES.shopSize);
+    #drawStock(items, turn, bonus, rerolls = 0) {
+      const offers = items.slice(0, RULES.shopSize + bonus);
       // Independent draw so finding a kit never uses an ore, reward or shop shuffle roll.
       const roll = randomFrom(Math.imul(this.#seed ^ 0x1e7a5c47, 0x85ebca6b)
-        ^ Math.imul(this.#turn, 0x9e3779b1) ^ Math.imul(this.#rerolls, 0x27d4eb2d));
-      if (this.#turn >= 2 && !this.#kitInstalled && !this.#offers.includes(SLOT_KIT) && roll() < RULES.kitChance) {
-        offers[offers.length - 1] = SLOT_KIT;
+        ^ Math.imul(turn, 0x9e3779b1) ^ Math.imul(rerolls, 0x27d4eb2d));
+      if (turn >= 2 && !this.#kitInstalled && (!rerolls || !this.#offers.includes(SLOT_KIT)) && roll() < RULES.kitChance) {
+        offers[Math.max(0, offers.length - 1)] = SLOT_KIT;
       }
-      this.#offers = offers;
+      return offers;
+    }
+    #openingShelf(turn, bonus = 0) {
+      const random = randomFrom(Math.imul(this.#seed, 0x9e3779b1) ^ Math.imul(turn, 0x85ebca6b));
+      // Retired equipment is only excluded for the rest of its own turn.
+      return this.#drawStock(shuffle(EQUIPMENT, random).filter(item => !this.#owned.includes(item)),turn,bonus);
     }
     #restockCandidates() {
       return EQUIPMENT.filter(item => !this.#sold(item) && !this.#offers.includes(item));
@@ -107,16 +127,37 @@ const OreSorting = (() => {
       if (this.#has("coupon") && this.#couponRound !== this.#round) return 0;
       return (RULES.shopRerollBase + this.#paidRolls * RULES.shopRerollStep) * 4 ** (this.#round - 1);
     }
-    #cost(item) {
-      const base = item.cost * 4 ** (this.#round - 1);
+    #cost(item, round = this.#round, installed = this.#openingCount) {
+      const base = item.cost * 4 ** (round - 1);
       if (item === SLOT_KIT) return slotPrice(this.#average, base, RULES.kitRate);
-      return base * 2 ** Math.floor(this.#openingCount / 3);
+      return base * 2 ** Math.floor(installed / 3);
+    }
+
+    // Remaining cash can fund shopping, but each stage must produce its own sales.
+    // Only settled turns are archived. Crossing the boundary resets sales even
+    // when the previous stage ended with a very large balance.
+    get #stageRevenue() {
+      const start = (this.#round-1) * RULES.roundLength;
+      return this.#history.slice(-RULES.roundLength).reduce((sum,entry)=>entry.turn > start ? sum+entry.revenue : sum,0);
+    }
+
+    get #submittable() {
+      return Math.min(this.#cash,this.#stageRevenue);
+    }
+
+    get #early() {
+      const used = (this.#turn - 1) % RULES.roundLength;
+      const goal = stageGoal(this.#round);
+      if (this.#phase !== "ready" || !used || this.#submittable < goal) return null;
+      return Object.freeze({ skipped: RULES.roundLength - used, remaining: this.#cash - goal });
     }
 
     snapshot() {
       const setup = batch.profile(this.#items, this.#training, this.#turn);
       return Object.freeze({
         seed: this.#seed, phase: this.#phase, turn: this.#turn, cash: this.#cash,
+        stageRevenue: this.#stageRevenue, submittable: this.#submittable,
+        focus: this.#focus?.mineral ?? null, focusCost: this.#focusCost,
         round: this.#round, goal: stageGoal(this.#round), roundTurn: (this.#turn - 1) % RULES.roundLength + 1,
         augments: Object.freeze(this.#augments.slice()), minerals: setup.minerals, threshold: setup.threshold,
         refeed: setup.refeed, owned: Object.freeze(this.#owned.slice()),
@@ -138,7 +179,7 @@ const OreSorting = (() => {
         picks: Object.freeze(this.#picks.map((pick, index) => Object.freeze({
           ...pick, canReroll: !this.#rerolledPicks.has(index) && this.#alternatives.length > 0,
         }))),
-        history: Object.freeze(this.#history.slice()), checkpoint: this.#checkpoint,
+        history: Object.freeze(this.#history.slice()), checkpoint: this.#checkpoint, early: this.#early,
       });
     }
 
@@ -198,10 +239,25 @@ const OreSorting = (() => {
       this.#openingCount = this.#owned.length;
       this.#rerolls = 0;
       this.#paidRolls = 0;
-      const random = randomFrom(Math.imul(this.#seed, 0x9e3779b1) ^ Math.imul(this.#turn, 0x85ebca6b));
-      this.#offers = [];
-      this.#stock(shuffle(EQUIPMENT, random).filter(item => !this.#sold(item)));
+      this.#offers = this.#bookedShelf ?? this.#openingShelf(this.#turn);
+      this.#bookedShelf = null;
       this.#phase = "ready";
+    }
+
+    previewFocus(mineral) {
+      const contract = contracts.find(item=>item.mineral===mineral);
+      if (!contract || this.#focusCost === null) return null;
+      return batch.profile([...this.#items, contract], this.#training, this.#turn).minerals;
+    }
+
+    focusVein(mineral) {
+      const contract = contracts.find(item=>item.mineral===mineral);
+      const cost = this.#focusCost;
+      if (!contract || cost === null || this.#cash < cost) return false;
+      this.#cash -= cost;
+      this.#focus = contract;
+      this.#purchases.push(Object.freeze({ name:contract.name, cost }));
+      return true;
     }
 
     expandSlots() {
@@ -282,7 +338,10 @@ const OreSorting = (() => {
       if (cost === 0) this.#couponRound = this.#round;
       else this.#paidRolls++;
       this.#rerolls++;
-      this.#stock([...shuffle(changed, this.#rerollRandom), ...shuffle(retained, this.#rerollRandom)]);
+      const bonus = (this.#turn - 1) % RULES.roundLength === 0 && !this.#paidRolls
+        ? this.#checkpoint?.skipped ?? 0 : 0;
+      this.#offers = this.#drawStock([...shuffle(changed, this.#rerollRandom), ...shuffle(retained, this.#rerollRandom)],
+        this.#turn, bonus, this.#rerolls);
       return true;
     }
 
@@ -317,18 +376,51 @@ const OreSorting = (() => {
       return result;
     }
 
+    submissionPreview() {
+      const offer = this.#early;
+      if (!offer) return null;
+      const shelf = this.#openingShelf(this.#turn + offer.skipped, offer.skipped);
+      return Object.freeze({
+        carry: Math.floor(this.#carry / 2),
+        extras: Object.freeze(shelf.slice(RULES.shopSize).map(item=>Object.freeze({
+          ...item, cost:this.#cost(item,this.#round+1,this.#owned.length),
+        }))),
+      });
+    }
+
+    submitEarly() {
+      const offer = this.#early;
+      if (!offer) return false;
+      const { skipped } = offer;
+      // Keep the promised items even if the reward removes equipment before opening.
+      this.#bookedShelf = this.#openingShelf(this.#turn + skipped, skipped);
+      // Finish the calendar without manufacturing batches, growth or extra draws.
+      this.#turn += skipped - 1;
+      this.#carry = Math.floor(this.#carry / 2);
+      const last = this.#history.at(-1);
+      this.#history[this.#history.length - 1] = Object.freeze({ ...last, skipped,
+        nextCarry: this.#carry, closingPurchases: Object.freeze(this.#purchases.slice()) });
+      this.#closeStage(skipped);
+      return true;
+    }
+
+    #closeStage(skipped = 0) {
+      this.#focus = null;
+      const goal = stageGoal(this.#round);
+      const missing = Math.max(0, goal - this.#submittable);
+      this.#checkpoint = Object.freeze({ goal, missing, ...(skipped ? { skipped } : {}) });
+      if (missing) this.#phase = "failed";
+      else {
+        this.#cash -= goal;
+        if (this.#round === RULES.finalRound) this.#phase = "complete";
+        else this.#offerAugments("reward");
+      }
+    }
+
     advance() {
       if (this.#phase !== "review") return false;
       if (this.#turn % RULES.roundLength === 0) {
-        const goal = stageGoal(this.#round);
-        const missing = Math.max(0, goal - this.#cash);
-        this.#checkpoint = Object.freeze({ goal, missing });
-        if (missing) this.#phase = "failed";
-        else {
-          this.#cash -= goal;
-          if (this.#round === RULES.finalRound) this.#phase = "complete";
-          else this.#offerAugments("reward");
-        }
+        this.#closeStage();
       } else {
         this.#turn++;
         if (this.#turn % RULES.roundLength === 2) this.#offerAugments("buildup");

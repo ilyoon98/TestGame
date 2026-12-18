@@ -150,7 +150,7 @@ test("배율 공유는 가장 큰 통 대신 실제 최고 수량 배율을 공�
 });
 
 test("황철석 초반 지원은 8턴까지 적용되고 9턴에 확률 변화 없이 끝난다",()=>{
-  const run=new OreSortingRun(87);
+  const run=new OreSortingRun(483);
   for(let t=1;t<=9;t++) {
     if(run.snapshot().picks.length) assert.ok(run.chooseAugment(run.snapshot().picks[0].id));
     const s=run.snapshot();

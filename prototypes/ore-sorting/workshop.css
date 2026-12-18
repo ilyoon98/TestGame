@@ -741,6 +741,19 @@ body { min-height:100dvh; background:linear-gradient(#dee5d9 0,#e9ecdd 260px); }
 .finances > div { border-color:#94ab97; box-shadow:0 2px #a8baa4; }
 .finances .money-label { font-weight:700; }
 .finances strong { font-weight:850; }
+.overview .finances { grid-template-columns:auto auto; }
+.finances .stage-status { min-width:clamp(170px,18vw,265px); }
+.finances .stage-status strong { display:flex; align-items:center; gap:6px; }
+.goal-slash { color:#809684; font-size:.85em; }
+.finances [data-funded="true"] { background:#dfefcf; border-color:#38705b; }
+.finances [data-funded="true"] .money-label::after { content:" ✓"; color:#17573c; }
+.finances:has(.stage-status[data-funded="true"]) .cash-status[data-funded="false"] .money-label { color:var(--error); }
+@media (max-width:680px) {
+  .overview .finances { grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); }
+  .finances .stage-status { min-width:0; }
+  .finances .stage-status strong { flex-wrap:wrap; gap:0 3px; white-space:normal; overflow-wrap:anywhere; }
+  .finances .stage-status .coin { display:none; }
+}
 .progress { height:5px; }
 .progress i { background:#338260; }
 @media(max-height:925px) and (min-width:681px) {

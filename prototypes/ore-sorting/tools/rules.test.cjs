@@ -118,7 +118,7 @@ test("시드 347 첫 잭팟 재현, 4턴 차감, 전설 보상, 5단계 완주 �
   const raw = first.events.filter(e=>e.type==="crack" && e.returnSource==null).map(e=>e.mineral);
   assert.equal(batch(raw, "chain").revenue, 4090);
   assert.equal(batch(raw, "chain", "recovery").revenue, 4288);
-  const run = new OreSortingRun(87);
+  const run = new OreSortingRun(483);
   for (let turn = 1; turn <= 20; turn++) {
     if (run.snapshot().picks.length) run.chooseAugment(run.snapshot().picks[0].id);
     const s = run.snapshot();
@@ -136,6 +136,88 @@ test("시드 347 첫 잭팟 재현, 4턴 차감, 전설 보상, 5단계 완주 �
   run.chooseAugment(run.snapshot().picks[0].id);
   assert.equal(run.snapshot().round, 6);
   assert.equal(run.snapshot().goal, 1500000);
+  assert.equal(run.snapshot().stageRevenue, 0);
+  assert.equal(run.snapshot().submittable, 0);
+});
+test("이월 잔액은 구매에 남지만 다음 단계 매출은 0부터 한 번씩 쌓인다", () => {
+  const run = new OreSortingRun(196);
+  assert.ok(run.chooseAugment("vacancy"));
+  assert.ok(run.buy("calcite-bin"));
+  assert.ok(run.configureBin("calcite-bin",true));
+  let earned=0;
+  for(let t=1;t<=4;t++){
+    const s=run.snapshot();
+    if(s.picks.length)assert.ok(run.chooseAugment(s.picks[0].id));
+    run.startSorting();
+    assert.equal(run.snapshot().stageRevenue,earned);
+    earned+=run.settle().revenue;
+    assert.equal(run.settle(),null);
+    assert.equal(run.snapshot().stageRevenue,earned);
+    run.advance();
+  }
+  const paid=run.snapshot();
+  assert.equal(paid.cash,26+earned-3000);
+  assert.ok(paid.cash>=stageGoal(2));
+  assert.ok(run.chooseAugment(paid.picks[0].id));
+  assert.equal(run.snapshot().submittable,0);
+  assert.equal(run.snapshot().stageRevenue,0);
+  const offer=run.snapshot().offers[0];
+  assert.ok(run.buy(offer.id));
+  assert.equal(run.snapshot().cash,paid.cash-offer.cost);
+  run.startSorting();
+  const batch=run.settle();
+  assert.equal(run.snapshot().submittable,batch.revenue);
+});
+test("잔액이 충분해도 이번 단계에서 부족한 매출을 이전 돈으로 채울 수 없다", () => {
+  const run=new OreSortingRun(1015);
+  for(let i=1;i<=12;i++){
+    const s=run.snapshot();
+    if(s.picks.length) assert.ok(run.chooseAugment(s.picks[0].id));
+    assert.ok(run.startSorting());
+    run.settle();
+    const before=run.snapshot();
+    run.advance();
+    if(i===12){
+      assert.ok(before.cash>=before.goal);
+      assert.equal(before.stageRevenue,45040);
+      assert.equal(run.snapshot().phase,"failed");
+      assert.equal(run.snapshot().cash,before.cash);
+      assert.deepEqual(run.snapshot().checkpoint,{goal:60000,missing:14960});
+    }
+  }
+});
+test("목표 매출을 채운 뒤 상점 지출은 잔액만 줄이고 제출 부족분에 반영한다",()=>{
+  const run=new OreSortingRun(196);
+  run.chooseAugment("vacancy");
+  run.buy("calcite-bin");
+  run.configureBin("calcite-bin",true);
+  for(let t=1;t<=4;t++){
+    const s=run.snapshot();
+    if(s.picks.length)run.chooseAugment(s.picks[0].id);
+    if(t===4){
+      const sales=run.snapshot().stageRevenue;
+      while(run.rerollShop()) { /* spend the balance */ }
+      assert.equal(run.snapshot().stageRevenue,sales);
+      assert.ok(run.snapshot().submittable<stageGoal(1));
+    }
+    run.startSorting();run.settle();run.advance();
+  }
+  const end=run.snapshot();
+  assert.equal(end.phase,"failed");
+  assert.ok(end.stageRevenue>=end.goal);
+  assert.equal(end.checkpoint.missing,end.goal-end.cash);
+});
+test("이전 첫 목표를 넘겨도 3,000원에 못 미치면 첫 마감에서 종료한다", () => {
+  const run = new OreSortingRun(87);
+  for (let turn=1;turn<=4;turn++) {
+    const s=run.snapshot();
+    if(s.picks.length) assert.ok(run.chooseAugment(s.picks[0].id));
+    run.startSorting();run.settle();run.advance();
+  }
+  assert.equal(run.snapshot().phase,"failed");
+  assert.equal(run.snapshot().cash,908);
+  assert.equal(run.snapshot().stageRevenue,848);
+  assert.deepEqual(run.snapshot().checkpoint,{goal:3000,missing:2152});
 });
 test("목표 미달이면 잔액을 차감하지 않고 종료", () => {
   const r = new OreSortingRun(4);

@@ -23,7 +23,7 @@ function findKit(r) {
 }
 test("두 경로의 구매 순서와 무관하게 8칸, 증강과 장착대는 칸을 차지하지 않음",()=>{
   for (const kitFirst of [false,true]) {
-    const r=ready(251,12);
+    const r=ready(631,12);
     const kit=findKit(r);
     const cash=r.snapshot().cash;
     const average=r.snapshot().history.slice(-4).reduce((sum,b)=>sum+b.revenue,0)/4;

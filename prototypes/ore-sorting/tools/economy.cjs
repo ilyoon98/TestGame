@@ -10,13 +10,19 @@ function byPriority(ids) {
   return (a,b) => rank(a) - rank(b);
 }
 
-function shop(run, state, focused, preferredGear = []) {
+function shopPriority(state, preferredGear = []) {
   const has = id => state.augments.some(a => a.id === id);
   const priority = ["slot-kit", ...preferredGear];
   if (has("engine") || has("amethyst")) priority.push("resonator","twin-crusher","amethyst-vein","amethyst-press","amethyst-bin");
   if (has("harvest") || has("green")) priority.push("greenhouse","malachite-vein","malachite-press","malachite-bin");
   if (has("rush") || has("gold")) priority.push("pyrite-vein","pyrite-scale","pyrite-press");
   priority.push("scrap-press","calcite-polisher","calcite-press","greenhouse","relay","calcite-vein","feeder","scrap-value","mixed-counter");
+  return priority;
+}
+
+function shop(run, state, focused, preferredGear = [], onBuy) {
+  const has = id => state.augments.some(a => a.id === id);
+  const priority = shopPriority(state,preferredGear);
   const compare = byPriority(priority);
   const reserve = state.roundTurn === RULES.roundLength ? state.goal : 0;
   let rerolls = 0, swaps = 0, expansion = 0, s = state;
@@ -37,6 +43,7 @@ function shop(run, state, focused, preferredGear = []) {
       assert.ok(run.expandSlots());
     } else if (item) {
       assert.ok(run.buy(item.id, item.needsSwap ? worst.id : undefined));
+      onBuy?.(item, s);
       if (item.needsSwap) swaps++;
     } else if (focused && rerolls < 2 && s.canRerollShop && budget >= s.shopRerollCost + 34 * 4 ** (s.round - 1)
         && (s.capacity !== s.owned.length || !s.kitInstalled || priority.indexOf(worst.id) < 0 || priority.indexOf(worst.id) >= s.capacity)) {
@@ -67,11 +74,13 @@ function simulate(seed, focused, rows, stats) {
       stats.cappedRuns++;
       reachedCap = true;
     }
+    const metFirst = s.roundTurn===1 && (run.snapshot().submittable ?? (s.cash-purchases.spending+b.revenue)) >= s.goal;
     run.advance();
     const end = run.snapshot();
     const submitted = s.roundTurn === RULES.roundLength && end.phase !== "failed" ? s.goal : 0;
     assert.equal(s.cash - purchases.spending + b.revenue - submitted, end.cash);
     row.push({ ...purchases, cash:end.cash, revenue:b.revenue, cap:Number(b.capped),
+      metFirst,
       engine:Number(s.augments.some(a => a.id === "engine")), jackpot:Number(b.jackpots > 0) });
   }
   return run.snapshot().phase === "complete";
@@ -86,14 +95,14 @@ function summarize(row, index) {
   const sales = sorted("revenue");
   const uncapped = row.filter(r => !r.cap).map(r => r.revenue).sort((a,b) => a-b);
   const total = sales.reduce((sum, x) => sum + x, 0);
-  return {turn:index+1,count,avg:mean("revenue"),median:median(sales),p90:sales[Math.ceil(.9*count)-1],
+  return {turn:index+1,count,firstMet:row.filter(r=>r.metFirst).length,avg:mean("revenue"),median:median(sales),p90:sales[Math.ceil(.9*count)-1],
     max:sales.at(-1),cash:median(sorted("cash")),spending:mean("spending"),installed:mean("installed"),
     slots:row[0].slots === null ? null : mean("slots"), kit:mean("kit"), expansion:mean("expansion"),
     swaps:mean("swaps"),jackpot:mean("jackpot"), cap:mean("cap"),engine:mean("engine"),
     capShare:total ? 1-uncapped.reduce((sum,x)=>sum+x,0)/total : 0,
     otherAvg:uncapped.length ? uncapped.reduce((sum,x)=>sum+x,0)/uncapped.length : null};
 }
-module.exports = {shop, byPriority, picks};
+module.exports = {shop, shopPriority, byPriority, picks};
 if (require.main === module) {
   const n = Number(process.argv[2] || 2048);
   assert.ok(Number.isSafeInteger(n) && n > 0);

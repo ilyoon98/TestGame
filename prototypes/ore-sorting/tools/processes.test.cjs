@@ -163,7 +163,7 @@ test("소각 후 교체한 설비는 미리보기와 일치하며 가공도 함�
   assert.equal(run.configureBin("calcite-bin",true),false);
 });
 test("이중 승인에서 소각한 통의 설정만 사라진다", () => {
-  const run=fullLine(72,5);
+  const run=fullLine(1689,5);
   assert.equal(run.snapshot().dualDrops,2);
   assert.equal(run.chooseAugment("dual",["calcite-bin"]),false);
   assert.deepEqual(run.snapshot().specialBins,["calcite-bin"]);

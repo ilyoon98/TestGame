@@ -110,6 +110,13 @@ class SortingAudio {
     }
   }
 
+  anticipate() {
+    if (this.#context?.state !== "running") return;
+    const time = this.#context.currentTime + .005;
+    this.#tone(time, "sine", 659, .12, .095);
+    this.#tone(time + .085, "triangle", 988, .18, .075);
+  }
+
   jackpot() {
     if (this.#context?.state !== "running") return;
     const time = this.#context.currentTime + .005;

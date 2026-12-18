@@ -19,9 +19,9 @@ test("60종, 3종 비용 하한, 최근 네 턴 및 가속 목표",()=>{
   assert.equal(slotPrice(4090,80,15),614);
   assert.equal(slotPrice(0,25000,200),25000);
   assert.deepEqual([1,2,3,4,5,6,7,8,9].map(stageGoal),
-    [800,9000,45000,150000,500000,1500000,7032000,51499000,2357411000]);
+    [3000,27000,60000,280000,500000,1500000,7032000,51499000,2357411000]);
   assert.equal(stageGoal(100),Number.MAX_SAFE_INTEGER);
-  const r=new OreSortingRun(87);
+  const r=new OreSortingRun(483);
   for(let i=0;i<10;i++){
     if(r.snapshot().picks.length)r.chooseAugment(r.snapshot().picks[0].id);
     const s=r.snapshot();
@@ -96,8 +96,8 @@ test("정비 쿠폰은 라운드당 한 번, 무료 리롤은 유료 누적에�
   r.rerollShop();
   assert.equal(r.snapshot().paidRolls,1);
   assert.equal(r.snapshot().cash,55);
-  const next=new OreSortingRun(4);
-  next.chooseAugment("coupon");
+  const next=new OreSortingRun(257);
+  assert.ok(next.chooseAugment("coupon"));
   next.rerollShop();
   for(let i=1;i<=4;i++){
     if(next.snapshot().picks.length)next.chooseAugment(next.snapshot().picks.find(a=>a.id!=="dual").id);
@@ -125,6 +125,8 @@ test("이중 승인에서 소각 수량을 검증하고 두 효과를 얻음",()
   const r=new OreSortingRun(502);
   for(let i=0;i<4;i++){
     if(r.snapshot().picks.length)r.chooseAugment(r.snapshot().picks[0].id);
+    // Grow enough malachite to reach the same dual approval with four occupied slots.
+    if(i===1) assert.ok(r.buy("greenhouse"));
     for(const o of r.snapshot().offers)if(!o.slots)r.buy(o.id);
     r.startSorting();r.settle();r.advance();
   }

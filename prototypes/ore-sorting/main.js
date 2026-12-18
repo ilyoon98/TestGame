@@ -7,9 +7,12 @@
   const ASSETS = "assets/pixel/";
   const app = document.getElementById("app");
   const market = document.getElementById("market-dialog");
+  const contract = document.getElementById("focus-dialog");
   const dual = document.getElementById("dual-dialog");
   const processing = document.getElementById("process-dialog");
   const receipt = document.getElementById("receipt-dialog");
+  const submission = document.getElementById("submit-dialog");
+  let shelfPage = 0;
   const announcement = document.getElementById("announcement");
   const seedLabel = document.getElementById("seed-label");
   const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
@@ -61,7 +64,7 @@
       <div class="home-copy">
         <div class="home-minerals" aria-hidden="true">${MINERALS.map(mineral => rawGem(mineral.id)).join("")}</div>
         <h1><span>광석</span><br>선별소</h1>
-        <p>같은 광물 10개면 <b>잭팟 ×50!</b><br>4턴마다 목표액을 제출하세요.</p>
+        <p>같은 광물 10개면 <b>잭팟 ×50!</b><br>4턴 안에 목표 매출을 올리고<br>잔액에서 목표액을 제출하세요.</p>
         <button type="button" class="action engage" data-action="home-start">새 판 시작 ${key("Space")}</button>
       </div>
       <figure class="home-art"><img src="assets/home.png" alt="낮빛이 드는 광석 선별 작업장">
@@ -132,16 +135,87 @@
   }
 
   function summaryView(state) {
-    const goal = state.phase === "reward" ? OreSorting.stageGoal(state.round + 1) : state.goal;
-    const progress = Math.min(100, state.cash / goal * 100);
+    const upcoming = state.phase === "reward";
+    const goal = upcoming ? OreSorting.stageGoal(state.round + 1) : state.goal;
+    const sales = upcoming ? 0 : state.stageRevenue;
+    const walletLabel = sales >= goal && state.cash < goal ? "잔액 부족" : "잔액";
     return `<section class="overview" aria-label="진행 상태">
       <div><p class="small-label">${state.round > RULES.finalRound ? "∞ " : ""}STAGE ${state.round}</p><h1>${state.roundTurn}턴 <span>/ ${RULES.roundLength}</span></h1></div>
       <div class="finances">
-        <div><span class="money-label">잔액</span><strong>${coinValue(state.cash, "wallet")}</strong></div>
-        <div><span class="money-label">${state.phase === "reward" ? "다음 목표" : "목표 금액"}</span><strong>${coinValue(goal)}</strong><div class="progress"><i id="goal-progress" style="width:${progress}%"></i></div></div>
+        <div class="cash-status" data-funded="${state.cash>=goal}" title="이월금은 잔액에 남습니다. 마감할 때 목표액만큼 남겨 두세요.">
+          <span class="money-label" id="cash-label">${walletLabel}</span><strong>${coinValue(state.cash, "wallet")}</strong>
+          <div class="progress"><i id="cash-progress" style="width:${Math.min(100,state.cash/goal*100)}%"></i></div>
+        </div>
+        <div class="stage-status" data-funded="${sales>=goal}" data-sales="${sales}" data-goal="${goal}" title="이번 스테이지의 매출만 집계합니다. 상점에서 지출해도 매출은 유지됩니다.">
+          <span class="money-label">${upcoming ? "다음 목표" : "스테이지 매출"}</span>
+          <strong><span id="stage-sales">${formatter.format(sales)}</span><span class="goal-slash"> / </span>${coinValue(goal)}</strong>
+          <div class="progress"><i id="goal-progress" style="width:${Math.min(100,sales/goal*100)}%"></i></div>
+        </div>
       </div>
+      ${state.early ? `<button type="button" class="action submit-early" data-action="submit" aria-haspopup="dialog">
+        지금 제출 ${key("E")}<small>${bonusText(state)}</small></button>` : ""}
     </section>`;
   }
+
+  function bonusText(state) {
+    return `${state.round === RULES.finalRound ? "무한 모드" : "다음"} 상점 후보 +${state.early.skipped}`;
+  }
+
+  function quotedItem(state, item) {
+    const link = OreLinks.match(item,state);
+    const tag = link?.warning ? "주의" : PROCESSES[item.id] ? "가공 시" : "연계";
+    const note = link ? `${tag} · ${link.partner.name} · ${link.detail}` : item.effect;
+    const short = item.cost - state.early.remaining;
+    return `<li data-offer="${item.id}">
+      ${toolIcon(item.id,"quoted-art")}
+      <div><b>${item.name}</b><small class="${link ? link.warning ? "quote-warn" : "quote-link" : ""}">${note}</small></div>
+      <div class="quote-price">${coinValue(item.cost)}${short > 0 ? `<small class="quote-warn">${money(short)} 부족</small>` : ""}</div>
+    </li>`;
+  }
+
+  function showSubmission(state) {
+    const quote = run.submissionPreview();
+    if (!quote) return;
+    hideDetail();
+    submission.innerHTML = `<p class="small-label">STAGE ${state.round} · 조기 마감</p>
+      <h2 id="submit-title">목표 금액 제출서</h2>
+      <dl><dt>제출액</dt><dd>${coinValue(state.goal)}</dd>
+        <dt>제출 후 잔액</dt><dd>${coinValue(state.early.remaining)}</dd>
+        ${state.carry ? `<dt>공작석 이월</dt><dd>${rawGem("malachite")} ${state.carry} → ${quote.carry}개</dd>` : ""}
+        ${state.reservation ? `<dt>예약 유지</dt><dd>${rawGem(state.reservation)} ${OreSorting.mineralById[state.reservation].name} 3개</dd>` : ""}
+        ${state.focus ? `<dt>광맥 집중 종료</dt><dd>${rawGem(state.focus)} ${OreSorting.mineralById[state.focus].name}</dd>` : ""}
+      </dl>
+      <div class="trade-slip"><b>${state.early.skipped}턴 포기</b> → <b>${bonusText(state)}</b></div>
+      <ul class="quoted-stock" aria-label="다음 상점 추가 상품과 예상 가격">
+        ${quote.extras.map(item=>quotedItem(state,item)).join("")}
+      </ul>
+      <p class="quote-caption">첫 진열 한정 · 현재 설비 기준 예상가 · 별도 구매</p>
+      <footer><button type="button" class="action secondary" autofocus>취소 ${key("Esc")}</button>
+        <button type="button" class="seal">제출 확정</button></footer>`;
+    submission.showModal();
+    audio.paperSlide(0);
+  }
+
+  submission.addEventListener("cancel", event => {
+    if (submission.classList.contains("sealed")) event.preventDefault();
+  });
+  submission.addEventListener("click", event => {
+    const button = event.target.closest("button");
+    if (!button || submission.classList.contains("sealed")) return;
+    if (!button.matches(".seal")) return submission.close();
+    if (!run.submitEarly()) return submission.close();
+    submission.classList.add("sealed");
+    button.textContent = "제출 완료";
+    audio.approvalStamp();
+    setTimeout(() => {
+      submission.close();
+      submission.classList.remove("sealed");
+      render(true);
+      const state = run.snapshot();
+      showRound(state, state.phase !== "ready");
+      announcement.textContent = "조기 제출 완료.";
+    }, 560);
+  });
 
   function binLevel(count, threshold) {
     if (count >= threshold) return 4;
@@ -263,11 +337,13 @@
       </div>
       <div class="combo-lane">
         ${synergyView(last)}
+        <div id="forecast" class="synergy-track" hidden></div>
         <div id="effect-callout"></div>
         <span id="press-combo" class="press-combo" role="img" hidden></span></div>
       <div id="machine" class="machine" data-belt-phase="loading">
         <div class="line-modules" aria-label="설치한 설비 ${state.owned.length}/${state.capacity}">${state.owned.map(item => ownedIcon(activeGear(state, item), true, ready, state)).join("")}${"<i class='vacant-bay' aria-hidden='true'></i>".repeat(state.capacity - state.owned.length)}</div>
         <img class="stage-hopper" src="assets/pixel/hopper.png" alt="">
+        <div id="return-preview" hidden></div>
         <div class="press-drive">${toolIcon("flywheel")}</div>
         <img class="stage-crusher" src="assets/pixel/crusher.png" alt="">
         <div id="rail" class="rail" aria-hidden="true">${toolIcon("roller")}${toolIcon("roller")}</div>
@@ -289,7 +365,7 @@
       <div class="bins" aria-label="광물 분류통">
         ${state.minerals.map((m,i) => binView(state, m, i, last?.bins[m.id])).join("")}
       </div>
-      <div class="line-augments" aria-label="활성 증강">${state.augments.map(item => ownedIcon(item, false, ready, state)).join("")}</div>
+      <div class="line-augments" aria-label="활성 증강과 계약">${state.focus ? focusBadge(state) : ""}${state.augments.map(item => ownedIcon(item, false, ready, state)).join("")}</div>
       <div id="owned-detail" role="tooltip" hidden></div>
       <div class="controls"><button type="button" class="action secondary" data-action="shop" aria-haspopup="dialog" ${marketAvailable(state.phase) ? "" : "disabled"}>${toolIcon("shop","sign-icon")}설비 상점 ${key("S")}</button>
         <button type="button" class="odds-toggle" data-action="odds" aria-controls="line-odds" aria-expanded="false">확률표</button>
@@ -315,6 +391,89 @@
         <strong class="${preview && m.chance > minerals[i].chance ? "increased" : ""}">${percent(m.chance)}</strong>
       </span>`).join("")}`;
   }
+
+  function focusBadge(state) {
+    const m = state.minerals.find(m=>m.id===state.focus);
+    return `<span class="focus-badge" title="${m.name} 광맥 집중 · 이번 스테이지 마감까지">
+      ${rawGem(m.id)}${m.name} 집중 ${percent(m.chance)}</span>`;
+  }
+
+  function focusBar(state) {
+    if (state.focus) return `<div class="focus-bar active">${focusBadge(state)}<span>✓ 마감까지 적용</span></div>`;
+    if (state.focusCost === null) return "";
+    return `<button type="button" class="focus-bar" data-action="focus" aria-haspopup="dialog">
+      <strong><span class="focus-gems">${MINERALS.map(m=>rawGem(m.id)).join("")}</span>광맥 집중 ${key("F")}</strong>
+      <span>마감까지 한 광물의 등장 확률 ↑</span>
+      <b>${coinValue(state.focusCost)} <span aria-hidden="true">▶</span></b></button>`;
+  }
+
+  function showFocus(state) {
+    const cost = state.focusCost;
+    if (cost === null) return;
+    const remaining = state.cash - cost;
+    const turns = RULES.roundLength - state.roundTurn + 1;
+    const warning = remaining < 0 ? `${money(-remaining)} 부족` :
+      state.early && remaining < state.goal ? "계약하면 지금 제출 불가" : "";
+    contract.innerHTML = `<header>
+      <div><p class="small-label">STAGE ${state.round} · 남은 ${turns}턴</p><h2 id="focus-title">광맥 집중</h2></div>
+      <button type="button" class="action secondary" data-back autofocus>상점 ${key("Esc")}</button>
+    </header>
+    <div class="focus-rules">이번 스테이지에 한 광물만 · 설비 칸 소모 없음</div>
+    <div class="focus-choices">
+      ${state.minerals.map((m,i)=>{
+        const after = run.previewFocus(m.id)[i];
+        return `<button type="button" data-vein="${m.id}" aria-pressed="false" style="--ore:${m.color}">
+          ${toolIcon(m.id+"-vein","vein-art")}
+          <span>${m.name} ${key(i+1)}</span>
+          <strong>${percent(m.chance)} → <b>${percent(after.chance)}</b></strong>
+        </button>`;
+      }).join("")}
+    </div>
+    <div class="ore-odds" aria-live="polite">${oreOdds(state.minerals)}</div>
+    <p class="focus-pricing">최근 가동 평균의 ${RULES.focusAverageRate}% · 최저 ${money(Math.ceil(state.goal*RULES.focusGoalRate/100))}</p>
+    <footer>
+      <div><small>계약 후 잔액</small>
+        ${remaining>=0 ? coinValue(remaining) : ""}
+        ${warning ? `<strong class="focus-warn">${warning}</strong>` : ""}
+      </div>
+      <button type="button" class="action" data-sign disabled><span>광물 선택</span> ${coinValue(cost)}</button>
+    </footer>`;
+    const sign = contract.querySelector("[data-sign]");
+    const choices = contract.querySelectorAll("[data-vein]");
+    let selected;
+    for (const button of choices) button.onclick = () => {
+      if (contract.classList.contains("signed")) return;
+      selected = button.dataset.vein;
+      for (const option of choices) option.setAttribute("aria-pressed",String(option===button));
+      contract.querySelector(".ore-odds").innerHTML = oreOdds(state.minerals,run.previewFocus(selected));
+      sign.firstElementChild.textContent = OreSorting.mineralById[selected].name + " 계약";
+      sign.disabled = remaining<0;
+      audio.paperSlide(0);
+    };
+    sign.onclick = () => {
+      if (!run.focusVein(selected)) return;
+      contract.classList.add("signed");
+      sign.disabled = true;
+      sign.textContent = "✓ 계약 완료";
+      audio.shopPurchase(0);
+      render();
+      announcement.textContent = OreSorting.mineralById[selected].name + " 광맥 집중 계약 완료.";
+      setTimeout(()=>{
+        contract.close();
+        contract.classList.remove("signed");
+        market.querySelector("[data-action=close-shop]").focus({preventScroll:true});
+      },650);
+    };
+    contract.querySelector("[data-back]").onclick=()=>{
+      if (!contract.classList.contains("signed")) contract.close();
+    };
+    contract.showModal();
+    audio.paperSlide(0);
+  }
+
+  contract.addEventListener("cancel", event=>{
+    if (contract.classList.contains("signed")) event.preventDefault();
+  });
 
   function slotControls(state) {
     const { owned, capacity, expansionCost, kitInstalled } = state;
@@ -360,14 +519,23 @@
 
   function shopView(state, reveal) {
     if (swapChoice) return swapView(state);
+    const pages = Math.ceil(state.offers.length / RULES.shopSize);
+    const start = shelfPage * RULES.shopSize;
     return `<section class="shop">
       <div class="shop-heading"><h2 id="market-title" class="shop-sign">${toolIcon("shop","sign-icon")}설비 상점</h2>
         <strong class="market-wallet" aria-label="잔액">${coinValue(state.cash, "market-cash")}</strong>
         <button type="button" class="action secondary" data-action="close-shop" autofocus>선별 라인 ${key("Esc")}</button></div>
       <div class="ore-odds" aria-live="polite">${oreOdds(state.minerals)}</div>
+      ${focusBar(state)}
+      ${pages > 1 ? `<nav class="shelf-pages" aria-label="상품 진열">
+        <button type="button" data-action="shelf" data-id="-1" aria-label="이전 진열" ${!shelfPage?"disabled":""}>←</button>
+        <b>조기 제출 · 후보 +${state.offers.length-RULES.shopSize}</b>
+        <span aria-live="polite">${shelfPage+1} / ${pages}</span>
+        <button type="button" data-action="shelf" data-id="1" aria-label="다음 진열" ${shelfPage+1===pages?"disabled":""}>→</button>
+      </nav>` : ""}
       <div class="shop-options${reveal ? " reveal-stock" : ""}">
         ${state.offers.length ? "" : "<p>모든 설비를 설치했습니다.</p>"}
-        ${state.offers.map((item, index) => {
+        ${state.offers.slice(start, start + RULES.shopSize).map((item, index) => {
           const installed = item.sold;
           const process = PROCESSES[item.id];
           const description = process ? item.effect + " ⇄ " + process.name + " · " + process.effect : item.effect;
@@ -441,6 +609,12 @@
     </details>`;
   }
 
+  function stepReceipt(delta) {
+    const {history} = run.snapshot();
+    const next = history[history.findIndex(b=>b.turn===Number(receipt.dataset.turn))+delta];
+    if (next) showReceipt(next.turn);
+  }
+
   function showReceipt(turn) {
     const {phase,history} = run.snapshot();
     if (phase === "sorting" || !history.length) return;
@@ -460,7 +634,7 @@
     </section>
     <footer>
       <button type="button" data-page="-1" ${batch.turn===1?"disabled":""}>← 이전</button>
-      <b aria-live="polite">${batch.turn} / ${last.turn}턴</b>
+      <b aria-live="polite">${history.indexOf(batch)+1} / ${history.length}회${batch.skipped ? ` · ${batch.skipped}턴 생략` : ""}</b>
       <button type="button" data-page="1" ${batch===last?"disabled":""}>다음 →</button>
     </footer>`;
     if (!receipt.open) {
@@ -489,32 +663,39 @@
     </section>`;
   }
 
+  function runLength(history) {
+    const skipped = history.reduce((n,b)=>n+(b.skipped ?? 0),0);
+    return `${history.length}회 가동${skipped ? ` · ${skipped}턴 생략` : ""}`;
+  }
+
   function historyView(state) {
     if (!state.history.length) return "";
     return `<details class="history">
-      <summary>가동 기록 <span>${state.history.length}턴</span></summary>
+      <summary>가동 기록 <span>${runLength(state.history)}</span></summary>
       <div class="log-wrap"><table><thead><tr><th>턴</th><th>매출 명세서</th><th>잭팟</th><th>가장 많이 모은 광물</th><th>구매한 설비</th></tr></thead>
       <tbody>${[...state.history].reverse().map(batch =>
-        `<tr><td>${batch.turn}</td>
+        `<tr><td>${batch.turn}${batch.skipped ? ` · 조기 제출 (${batch.skipped}턴 생략)` : ""}</td>
           <td><button type="button" class="log-receipt" data-action="receipt" data-id="${batch.turn}"
             aria-label="${batch.turn}턴 매출 ${money(batch.revenue)} 명세서" aria-haspopup="dialog" ${state.phase==="sorting"?"disabled":""}>
             ${coinValue(batch.revenue)} <span aria-hidden="true">↗</span></button></td>
           <td>${batch.jackpots}회${batch.recycled ? ` · 재투입 ${formatter.format(batch.recycled)}` : ""}</td>
           <td>${MINERALS.filter(m => batch.bins[m.id].count === batch.largestBatch).map(m => m.name + " " + batch.largestBatch + "개 ×" + formatter.format(batch.bins[m.id].multiplier)).join(", ")}</td>
-          <td>${batch.purchases.map(item => item.name).join(", ") || "—"}</td></tr>`
+          <td>${batch.purchases.map(item => item.name).join(", ") || "—"}${batch.closingPurchases?.length ? ` · 마감 전 ${batch.closingPurchases.map(item=>item.name).join(", ")}` : ""}</td></tr>`
       ).join("")}</tbody></table></div>
     </details>`;
   }
 
   function endingView(state) {
     const success = state.phase === "complete";
+    const reason = state.stageRevenue < state.checkpoint.goal && state.cash < state.checkpoint.goal
+      ? "매출·잔액 부족" : state.stageRevenue < state.checkpoint.goal ? "매출 부족" : "잔액 부족";
     return `<section class="ending">
       <div class="ending-icon" aria-hidden="true">${toolIcon(success ? "trophy" : "breakdown")}</div>
-      <p class="small-label">STAGE ${state.round} · 총 ${state.turn}턴</p>
+      <p class="small-label">STAGE ${state.round} · ${runLength(state.history)}</p>
       <h1>${success ? "5스테이지 클리어!" : state.round > RULES.finalRound ? "무한 도전 종료" : "목표 미달"}</h1>
       <div class="final-totals">
         <div>${success ? "제출 완료" : "목표 금액"}${coinValue(state.checkpoint.goal)}</div>
-        <div>${success ? "남은 잔액" : "부족한 금액"}${coinValue(success ? state.cash : state.checkpoint.missing)}</div>
+        <div>${success ? "남은 잔액" : reason}${coinValue(success ? state.cash : state.checkpoint.missing)}</div>
       </div>
       ${peakView(state.history)}
       <div class="closing-actions">
@@ -764,6 +945,13 @@
     if (amount <= Number(revenue.dataset.amount ?? 0)) return;
     revenue.dataset.amount = amount;
     writeAmount(revenue, amount);
+    // Preview only the coins already delivered. settle() books them once.
+    const salesBox = read("stage-sales").closest(".stage-status");
+    const goal = Number(salesBox.dataset.goal);
+    const sales = Number(salesBox.dataset.sales) + amount;
+    read("stage-sales").textContent = formatter.format(sales);
+    salesBox.dataset.funded = sales >= goal;
+    read("goal-progress").style.width = Math.min(100,sales/goal*100) + "%";
     if (coinCount && !document.hidden) audio.collectCoins(coinCount);
     if (coinCount && !motionPreference.matches) {
       const total = revenue.parentElement;
@@ -899,11 +1087,15 @@
     if (mode.copiesRaw && event.sourceId) return;
     const count = mode.copiesRaw ? event.supplied : event.count;
     const band = OreSorting.processBand(mode, count);
-    const text = !band ? count + "/" + mode.bands[0].at
+    if (mode.id === "fresh") meter.classList.toggle("boundary", count === mode.bands[1].at-1);
+    const text = mode.id === "fresh" && count >= mode.bands[0].at-1 && count < mode.bands[1].at
+      ? `${mode.bands[0].at}~${mode.bands[1].at-1} ×${mode.bands[0].value}`
+      : !band ? count + "/" + mode.bands[0].at
       : band.value ? (mode.copiesRaw ? "+" : "×") + band.value : "초과";
-    if (meter.textContent === text) return;
+    const state = !band ? "waiting" : band.value ? "lit" : "over";
+    if (meter.textContent === text && meter.dataset.state === state) return;
     meter.textContent = text;
-    meter.dataset.state = !band ? "waiting" : band.value ? "lit" : "over";
+    meter.dataset.state = state;
     if (band?.value && !motionPreference.matches) {
       meter.getAnimations().forEach(a=>a.cancel());
       meter.animate([{scale:1.48, backgroundColor:"#fff5b3"}, {scale:1}], {duration:280,easing:"ease-out"});
@@ -926,6 +1118,16 @@
         tray.src = ASSETS + "bins/" + id + "-" + level + ".png";
       }
       bin.querySelector(".bin-slots i").style.width = Math.min(100, value.count / threshold * 100) + "%";
+      const predicted = bin.querySelector(".predicted-slots");
+      if (predicted) {
+        const filled = value.count - Number(predicted.style.getPropertyValue("--offset"));
+        for (let i=0; i<filled && predicted.lastElementChild; i++) predicted.lastElementChild.remove();
+        if (!predicted.childElementCount) predicted.remove();
+        else if (filled > 0) {
+          predicted.style.setProperty("--offset",value.count);
+          predicted.classList.add("triggered");
+        }
+      }
       read("base-" + id).textContent = formatter.format(value.price);
       read("count-" + id).textContent = value.count + "개";
       read("multi-" + id).textContent = "×" + formatter.format(value.multiplier);
@@ -973,6 +1175,31 @@
     return { gem, dx, dy, launchTick };
   }
 
+  function forecastView(hint) {
+    const {mineral,source,extra,jackpot,chances,range,warning} = hint;
+    const item = sourcesById.get(source);
+    const icon = item ? toolIcon(item.art ?? (item.bands ? mineral+"-bin" : item.id)) : "";
+    const amount = chances ? `↶ +${chances.length}` : range ? (warning ? "구간 이탈" : range) : `+${extra}`;
+    return `<div class="prediction${warning?" warning":""}">
+      <span>${rawGem(mineral)} +1</span>
+      ${item ? `→ <span>${icon}<small>${item.name}</small> ${amount}</span>` : ""}
+      ${jackpot ? "<strong>→ ★ ×50</strong>" : ""}
+    </div>`;
+  }
+
+  function lightToPress(mineral, machine) {
+    const start = read("bin-"+mineral).querySelector(".bin-slots").getBoundingClientRect();
+    const end = machine.querySelector(".stage-piston").getBoundingClientRect();
+    const spark = document.createElement("i");
+    spark.className = "last-spark";
+    spark.style.left = start.left + start.width/2 + "px";
+    spark.style.top = start.top + "px";
+    document.body.append(spark);
+    const dx = end.left+end.width/2-start.left-start.width/2;
+    spark.animate([{transform:"scale(.45)"},{transform:`translate(${dx}px,${end.bottom-start.top}px) scale(1.3)`}],
+      {duration:150,easing:"ease-in"}).onfinish = () => spark.remove();
+  }
+
   function startSorting() {
     const events = run.startSorting();
     if (!events) return;
@@ -1012,7 +1239,47 @@
     const additions = new Map();
     const flights = new Map();
     const reduced = motionPreference.matches;
-    const { seed, turn, threshold } = run.snapshot();
+    const setup = run.snapshot();
+    const { seed, turn, threshold } = setup;
+    const forecast = new OreForecast([...setup.augments, ...setup.owned.map(o=>activeGear(setup,o))], setup.motor);
+    const preview = read("forecast");
+    const silhouettes = read("return-preview");
+    const sounded = new Set();
+    let shown = "";
+    let priorityUntil = -1;
+    let holdAt = !reduced && timeline.rockCount === RULES.oreCount
+      ? timeline.crackTick(RULES.oreCount) - TIMING.pistonDrop : Infinity;
+
+    function showForecast(tick, frame, hold) {
+      const hint = timeline.rockCount && !frame.stock ? forecast.current() : null;
+      const token = hint ? `${hint.mineral}/${hint.count}/${hint.source ?? "jackpot"}` : "";
+      if (shown !== token) {
+        if (hint) station.querySelector(".predicted-slots")?.remove();
+        shown = token;
+        preview.innerHTML = hint ? forecastView(hint) : "";
+        if (hint) {
+          const {mineral,count,extra,chances} = hint;
+          if (count < threshold) {
+            const slots = document.createElement("span");
+            slots.className = "predicted-slots";
+            slots.style.setProperty("--offset",count);
+            slots.innerHTML = "<b></b>" + "<em></em>".repeat(Math.min(extra,threshold-count-1));
+            read("bin-"+mineral).querySelector(".bin-slots").append(slots);
+          }
+          if (chances) silhouettes.innerHTML = chances.map(chance=>`<span>${rawGem("rough")}${percent(chance)}</span>`).join("");
+          if (!sounded.has(token) && !reduced && !frame.fast && !document.hidden && !hint.warning)
+            audio.anticipate();
+          sounded.add(token);
+        }
+      }
+      silhouettes.hidden = !hint?.chances || frame.fast;
+      preview.hidden = !hint || frame.fast || tick < priorityUntil;
+      track.hidden = !preview.hidden;
+      if (hold && hint && !frame.fast && !document.hidden) {
+        started += 150;
+        lightToPress(hint.mineral, machine);
+      }
+    }
     const hopper = machine.querySelector(".stage-hopper");
     const rockArt = index => ASSETS + "ore-" + ((seed + (index - 1) * 3 + turn) % 5) + ".png";
     function createRock(returning = false) {
@@ -1075,8 +1342,11 @@
       if (skipRequested) { finish(); return; }
       started ??= now;
       const visualTick = (now - started) * TIMING.fps / 1000 * (reduced ? 1.8 : 1);
-      const tick = Math.min(timeline.endTick, Math.floor(timeline.playbackTick(visualTick)));
-      if (tick === previousTick) { requestAnimationFrame(draw); return; }
+      let tick = Math.min(timeline.endTick, Math.floor(timeline.playbackTick(visualTick)));
+      const hold = tick >= holdAt && tick < holdAt + TIMING.pistonDrop;
+      if (hold) tick = holdAt;
+      if (tick >= holdAt) holdAt = Infinity;
+      if (tick <= previousTick) { requestAnimationFrame(draw); return; }
       previousTick = tick;
       const frame = timeline.frame(tick);
       if (stockLabel) stockLabel.hidden = !frame.stock && !!timeline.rockCount;
@@ -1143,6 +1413,8 @@
       let jackpot;
       while (timeline.cues[cueIndex]?.tick <= tick) {
         const cue = timeline.cues[cueIndex++];
+        // A launched gem is already visible before it lands. Never inspect the next crack.
+        if (cue.kind !== "sale" || cue.event.fromCarry || cue.event.adjustment) forecast.reveal(cue.event);
         const age = tick - cue.tick;
         const audible = !frame.fast && !document.hidden && age < TIMING.saleGap;
         if (cue.kind === "crack") {
@@ -1195,8 +1467,14 @@
         }
       }
       if (additions.size) {
+        priorityUntil = tick + TIMING.feedTicks;
         updateSynergies(track, additions, reduced, frame.fast);
         additions.clear();
+      }
+      showForecast(tick, frame, hold);
+      if (cueIndex === timeline.cues.length && !station.classList.contains("settled")) {
+        station.classList.add("settled");
+        station.querySelector(".predicted-slots")?.remove();
       }
       machine.dataset.cracks = cracks;
       if (!loading && timeline.rockCount) {
@@ -1328,7 +1606,7 @@
   }
 
   function dispatch(action, id, drops) {
-    if (dual.open || processing.open || receipt.open) return;
+    if (dual.open || processing.open || receipt.open || submission.open || contract.open) return;
     if (augmentConfirming || augmentExchange || marketExit) return;
     if (market.open && swapChoice) {
       if (action === "confirm-swap" && swapChoice.retired) purchase(swapChoice.id, swapChoice.retired);
@@ -1367,12 +1645,25 @@
       const table = read("line-odds");
       setOddsVisible(table.hidden);
       if (!table.hidden) table.scrollIntoView({ block: "nearest" });
+    } else if (action === "submit" && !market.open) {
+      showSubmission(run.snapshot());
+    } else if (action === "shelf" && market.open && !stockExchange) {
+      const state = run.snapshot();
+      const page = shelfPage + Number(id);
+      if (page < 0 || page * RULES.shopSize >= state.offers.length) return;
+      shelfPage = page;
+      refreshMarket(state, true);
+      market.querySelector(".shelf-pages button:enabled")?.focus({preventScroll:true});
+      audio.paperSlide(0);
     } else if (action === "shop" && marketAvailable(run.snapshot().phase) && !market.open) {
+      shelfPage = 0;
       refreshMarket(run.snapshot(), true);
       audio.beginBatch();
       market.showModal();
     } else if (action === "close-shop" && market.open) {
       closeMarket();
+    } else if (action === "focus" && market.open && !stockExchange) {
+      showFocus(run.snapshot());
     } else if (action === "shop-reroll" && market.open) {
       rerollMarket();
     } else if (action === "motor" && market.open && !stockExchange) {
@@ -1446,11 +1737,14 @@
 
   function rerollMarket() {
     if (stockExchange || !run.rerollShop()) return;
+    shelfPage = 0;
     const shelf = market.querySelector(".shop-options");
-    const { cash, goal } = run.snapshot();
+    const { cash, goal, stageRevenue } = run.snapshot();
     writeAmount(read("wallet"), cash);
     writeAmount(read("market-cash"), cash);
-    read("goal-progress").style.width = Math.min(100, cash / goal * 100) + "%";
+    read("cash-progress").style.width = Math.min(100, cash / goal * 100) + "%";
+    read("wallet").closest(".cash-status").dataset.funded = cash>=goal;
+    read("cash-label").textContent = stageRevenue>=goal && cash<goal ? "잔액 부족" : "잔액";
     if (!document.hidden) audio.marketReroll();
     function replace() {
       stockExchange = false;
@@ -1510,7 +1804,7 @@
   receipt.addEventListener("click", event => {
     const button = event.target.closest("button");
     if (button?.hasAttribute("data-close")) receipt.close();
-    else if (button?.dataset.page) showReceipt(Number(receipt.dataset.turn) + Number(button.dataset.page));
+    else if (button?.dataset.page) stepReceipt(Number(button.dataset.page));
   });
   market.addEventListener("click", handleAction);
   app.addEventListener("pointerover", highlightCard);
@@ -1534,12 +1828,25 @@
   });
 
   document.addEventListener("keydown", event => {
-    if (dual.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (dual.open || submission.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (contract.open) {
+      if (/^[1-4]$/.test(event.key)) {
+        event.preventDefault();
+        contract.querySelectorAll("[data-vein]")[Number(event.key)-1].click();
+        contract.querySelector("[data-sign]:enabled")?.focus({preventScroll:true});
+      }
+      return;
+    }
+    if (market.open && event.key.toLowerCase()==="f") {
+      event.preventDefault();
+      dispatch("focus");
+      return;
+    }
     if (receipt.open) {
       if (event.key.toLowerCase() === "r") receipt.close();
       else if (event.key==="ArrowLeft" || event.key==="ArrowRight") {
         event.preventDefault();
-        showReceipt(Number(receipt.dataset.turn) + (event.key==="ArrowLeft" ? -1 : 1));
+        stepReceipt(event.key==="ArrowLeft" ? -1 : 1);
       }
       return;
     }
@@ -1574,6 +1881,16 @@
       dispatch(market.open ? "close-shop" : "shop");
       return;
     }
+    if (event.key.toLowerCase() === "e" && !market.open && state.early) {
+      event.preventDefault();
+      dispatch("submit");
+      return;
+    }
+    if (market.open && !swapChoice && ["ArrowLeft","ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+      dispatch("shelf", event.key==="ArrowLeft" ? "-1" : "1");
+      return;
+    }
     const index = ["1", "2", "3", "4", "5"].indexOf(event.key);
     if (index !== -1) {
       if (state.phase === "ready" && !market.open && MINERALS[index]) {
@@ -1585,7 +1902,7 @@
         return;
       }
       const selecting = selectingAugment(state.phase);
-      const id = selecting ? state.picks[index]?.id : market.open ? state.offers[index]?.id : null;
+      const id = selecting ? state.picks[index]?.id : market.open ? state.offers[shelfPage * RULES.shopSize + index]?.id : null;
       if (!id) return;
       event.preventDefault();
       dispatch(selecting ? "augment" : "buy", id);

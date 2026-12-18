@@ -3,6 +3,16 @@
 const OreBatch = (() => {
   const { MINERALS, RULES, PROCESSES, processBand } = typeof module === "object" ? require("./catalog") : OreCatalog;
   const settlementModes = Object.values(PROCESSES).filter(mode => !mode.copiesRaw);
+  function deliveryTrigger(id, count, mods) {
+    const cycle = id === "calcite" && mods.factory ? (count - 1) % 10 + 1 : count;
+    if (id === "malachite" && count === 3) return "greenhouse";
+    if (cycle === 4) return "press";
+    if (id === "calcite" && cycle === 5) return "polish";
+    if (cycle === 6) return "mass";
+    if (id === "calcite" && cycle === 7) return "white";
+    return null;
+  }
+
   function profile(items, training = {}, turn = 1) {
     const mods = Object.create(null);
     const sources = Object.create(null);
@@ -176,11 +186,8 @@ const OreBatch = (() => {
         if (id === "pyrite") copies(id, "gold");
         if (id === "malachite") copies(id, "green");
       }
-      if (id === "malachite" && count === 3) copies(id, "greenhouse");
-      if (cycle === 4) copies(id, "press");
-      if (id === "calcite" && cycle === 5) copies(id, "polish");
-      if (cycle === 6) copies(id, "mass");
-      if (id === "calcite" && cycle === 7) copies(id, "white");
+      const trigger = deliveryTrigger(id, count, mods);
+      if (trigger) copies(id, trigger);
       if (id === "calcite" && count % 10 === 0) copies("pyrite", "exchange");
       if (jackpot && mods.reaction) {
         for (const m of minerals) if (m.id !== id) copies(m.id, "reaction");
@@ -337,6 +344,6 @@ const OreBatch = (() => {
       nextCarry, subtotals, bonuses:Object.freeze(bonuses),
       rawCounts: Object.freeze(rawCounts), bins: Object.freeze(bins), events: Object.freeze(events) });
   }
-  return Object.freeze({ profile, draw, processBatch });
+  return Object.freeze({ profile, draw, processBatch, deliveryTrigger });
 })();
 if (typeof module === "object") module.exports = OreBatch;
